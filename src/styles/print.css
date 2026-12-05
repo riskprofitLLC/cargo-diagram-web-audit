@@ -1,0 +1,353 @@
+/* Панели нижнего ряда на бумаге — обычные блоки друг под другом. Правило экрана
+   (.bottom > .panel) специфичнее общей .panel из файла ниже, поэтому без этого
+   панели сохраняли flex-основу 0 и сворачивались в высоту 2 px: последовательность
+   и ведомость рисовались поверх друг друга. */
+@media print {
+  .bottom > .panel { flex: none; }
+}
+
+/* Вид для печати: на бумагу идут план и ведомость, служебное управление убрано.
+   Подключён отдельным файлом из main.tsx — правила только для media print. */
+@media print {
+  /* бумага всегда светлая: токены тёмной темы не печатаем */
+  html[data-theme] {
+    color-scheme: light;
+  }
+  body {
+    background: #fff;
+    color: #17222e;
+    font-size: 11px;
+  }
+  /* страница не обрезается по высоте экрана: панели раскрываются на всю страницу */
+  .app {
+    height: auto;
+    min-height: 0;
+  }
+  .app-main {
+    display: block;
+    overflow: visible;
+  }
+  .views,
+  .bottom,
+  .panel,
+  .view-card,
+  .workspace {
+    overflow: visible;
+    height: auto;
+    min-height: 0;
+    flex: none;
+  }
+  .view-card .body,
+  .panel .body,
+  aside.sidebar {
+    overflow: visible;
+    height: auto;
+  }
+  /* высота плана на экране — 100% от прокручиваемого тела; на бумаге такого
+     тела нет, и процентная высота схлопывает чертёж в половину листа при
+     длинной последовательности. На бумаге высота — по пропорции viewBox */
+  .plan2d { height: auto; }
+  /* служебные элементы на бумаге не нужны; кнопка-пояснение «?» работает только на экране */
+  .app-header,
+  aside.sidebar,
+  .plan2d-toolbar,
+  .view-card.scene,
+  .statusbar .btn,
+  .hint-btn,
+  .panel.compare,
+  .norms-toolbar,
+  .empty.center {
+    display: none !important;
+  }
+}
+
+/* Чипы статуса на бумаге — текстом с рамкой, без заливок и скруглений.
+   Окрашенные варианты (.ok/.warn/.bad/.info) перечислены явно: правило экрана
+   для них специфичнее общей .chip, и без перечисления они побеждают и на
+   бумаге остаются цветными плашками с полупрозрачной заливкой. */
+@media print {
+  .chip,
+  .chip.ok,
+  .chip.warn,
+  .chip.bad,
+  .chip.info {
+    border-radius: var(--r-sm);
+    background: #fff;
+    color: #17222e;
+    border-color: #8494a6;
+    box-shadow: none;
+  }
+}
+
+/* Заголовок листа: печатается, на экране не нужен. */
+@media print {
+  .print-head {
+    display: block;
+    padding: 0 16px 8px;
+    font-size: 12px;
+    color: #17222e;
+  }
+}
+
+/* Заголовок листа отделён чертой и не отрывается от плана: на бумаге видно,
+   где кончается шапка и начинается размещение. */
+@media print {
+  .print-head {
+    border-bottom: 1px solid #8494a6;
+    margin-bottom: 2mm;
+    break-inside: avoid;
+    break-after: avoid;
+  }
+}
+
+/* Таблицы оболочки (план, ведомость, справочники, сравнение): строки не рвём,
+   заголовок колонок повторяем на каждой странице, заливка строк убрана —
+   на бумаге она только съедает тонер. */
+@media print {
+  table.data th,
+  table.catalog-table th,
+  table.manifest-table th,
+  table.recommend-table th {
+    position: static;
+    background: #fff;
+    color: #17222e;
+    border-bottom-color: #17222e;
+  }
+  table.data td,
+  table.catalog-table td,
+  table.manifest-table td,
+  table.recommend-table td {
+    background: #fff;
+    color: #17222e;
+    border-bottom-color: #d4dce6;
+  }
+  table.data thead,
+  table.catalog-table thead,
+  table.manifest-table thead,
+  table.recommend-table thead {
+    display: table-header-group;
+  }
+  table.data tr,
+  table.catalog-table tr,
+  table.manifest-table tr,
+  table.recommend-table tr {
+    break-inside: avoid;
+  }
+}
+
+/* Ячейки таблиц на бумаге не рвём по буквам: «полувагон» в узкой колонке
+   печатался как «полуваг/он» на двух строках — на листе такие слова не читаются.
+   Слова переносятся только по пробелам, длинные однотонные значения — внутри
+   слова (номера моделей, перечни мест). */
+@media print {
+  table.data td,
+  table.catalog-table td,
+  table.manifest-table td,
+  table.recommend-table td {
+    overflow-wrap: break-word;
+  }
+}
+
+/* Последовательность погрузки на бумаге — список шагов, а не таблица с шестью
+   столбцами координат: на листе числа столбиками не читаются, а порядок
+   мест — главное содержание этого блока. */
+@media print {
+  .panel.seq table.data,
+  .panel.seq table.data tbody { display: block; }
+  /* шапка колонок на бумаге не нужна: строку читают как шаг списка */
+  .panel.seq table.data thead { display: none; }
+  .panel.seq table.data tr {
+    display: block;
+    break-inside: avoid;
+    padding: 2px 0;
+    border-bottom: 1px solid #d4dce6;
+  }
+  /* ячейки шага идут одной строкой через разделитель — границы значений видны */
+  .panel.seq table.data td {
+    display: inline;
+    border: none;
+    background: #fff;
+    padding: 0;
+    font-size: 11px;
+  }
+  .panel.seq table.data td + td::before { content: " · "; color: #8494a6; }
+  /* числа шага подписаны на бумаге: на экране их объясняет шапка колонок,
+     которую на листе нет, и без подписей «2558 · 1026» не читаются */
+  .panel.seq table.data td:nth-child(3)::before { content: " · вдоль вагона "; }
+  .panel.seq table.data td:nth-child(4)::before { content: " · поперёк вагона "; }
+  .panel.seq table.data td:nth-child(5)::before { content: " · высота от пола "; }
+  /* опора называется так же, как колонка на экране: у цистерны дно котла, у
+     хоппера и думкара дно кузова — данные несёт сама таблица (data-floor) */
+  .panel.seq table.data[data-floor="дна котла"] td:nth-child(5)::before { content: " · высота от дна котла "; }
+  .panel.seq table.data[data-floor="дна кузова"] td:nth-child(5)::before { content: " · высота от дна кузова "; }
+  .panel.seq table.data td:nth-child(3)::after,
+  .panel.seq table.data td:nth-child(4)::after,
+  .panel.seq table.data td:nth-child(5)::after { content: " мм"; }
+}
+
+/* Группы ведомости («Места груза: …») не отрываются от своей таблицы:
+   иначе подпись остаётся внизу листа, а строки уходят на следующий. */
+@media print {
+  .fastening-group h4 { break-after: avoid; }
+}
+
+/* Группа ведомости целиком не разрывается между листами: длинный перечень
+   мест вместе с таблицей средств уезжает на следующий лист одним блоком —
+   иначе заголовок «Места …» и шапка таблицы остаются внизу листа, а строки
+   средств — наверху следующего без подписей колонок (PDF 35 листов: группа
+   разрывалась между «Места 1, 2, …» и её таблицей). */
+@media print {
+  .fastening-group { break-inside: avoid; }
+}
+
+/* Группа каталога (заголовок-аккордеон + таблица моделей) на бумаге не
+   разрывается: в PDF каталога все шесть заголовков групп оставались внизу
+   листа, а их таблицы уезжали на следующие листы — группа теряла связь со
+   своими моделями. Заголовок группы не отрывается от таблицы, а группа
+   целиком уезжает на следующий лист. */
+@media print {
+  .catalog-group { break-inside: avoid; }
+  .catalog-group-head { break-after: avoid; }
+}
+
+/* Длинный перечень номеров мест в группе рвём по символам: запятые без
+   пробелов браузер местом переноса не считает, и список уезжает за край листа. */
+@media print {
+  .fastening-group h4 { overflow-wrap: anywhere; }
+}
+
+/* Свёрнутый блок нормативных проверок на бумаге — строка-справка, а не
+   управление: треугольник раскрывать нечего, он только путает на листе. */
+@media print {
+  .norms-checks summary { list-style: none; }
+}
+
+/* Заголовки панелей не остаются внизу страницы одни: ведомость и
+   последовательность начинаются там, где подписаны. */
+@media print {
+  .panel .head,
+  .view-card .head {
+    break-after: avoid;
+  }
+}
+
+/* Лист плана альбомный: кузов вагона вытянут по длине, на портретном листе
+   план сверху получился бы слишком мелким для чтения. */
+@page {
+  size: A4 landscape;
+  margin: 10mm;
+  /* длинная ведомость занимает несколько листов: нумеруем их и подписываем
+     документ, чтобы страницы не перемешались после печати */
+  @bottom-left {
+    content: "План размещения груза";
+    font-size: 9px;
+    color: #17222e;
+  }
+  @bottom-right {
+    content: "Лист " counter(page) " из " counter(pages);
+    font-size: 9px;
+    color: #17222e;
+  }
+}
+
+@media print {
+  /* виды друг под другом на всю ширину листа — иначе план и ведомость делят её пополам */
+  .views {
+    flex-direction: column;
+    gap: 6mm;
+    padding: 0;
+  }
+}
+
+@media print {
+  /* нижние панели друг под другом на всю ширину листа: иначе ведомость
+     с восьмью колонками сжимается до нечитаемой */
+  .bottom {
+    flex-direction: column;
+    gap: 6mm;
+    padding: 0;
+    height: auto;
+  }
+}
+
+/* Бумажные значения токенов в ЛЮБОЙ активной теме. Тёмная тема иначе оставляет
+   на бумаге тёмные поверхности панелей и серые подписи (#8b98a9 на белом листе —
+   контраст ниже нормы), а заливки статусов съедают тонер ни за чем. */
+@media print {
+  html[data-theme] {
+    color-scheme: light;
+    --surface-0: #fff;
+    --surface-1: #fff;
+    --surface-2: #fff;
+    --surface-3: #fff;
+    --border: #d4dce6;
+    --border-strong: #8494a6;
+    --text: #17222e;
+    --text-dim: #5c6b7d;
+    --text-faint: #5c6b7d;
+    --control-border: #8494a6;
+    --accent-text: #2456b3;
+    /* цветной текст статусов — из светлых значений темы: на бумаге нужен контраст */
+    --ok-text: #116039;
+    --warn-text: #7a5400;
+    --bad-text: #a01d16;
+    --info-text: #1e4a99;
+    /* заливки статусов на бумаге не нужны: плашка съедает тонер и ничего не добавляет */
+    --ok-bg: #fff;
+    --warn-bg: #fff;
+    --bad-bg: #fff;
+    /* сцена и план рисуются светлыми даже из тёмной темы */
+    --scene-bg: #fff;
+    --scene-floor: #fff;
+    --scene-wall: #8494a6;
+    --scene-grid: #c9d3df;
+    --scene-grid-major: #b9c6d4;
+    --scene-bogie: #eef2f7;
+  }
+}
+
+/* План сверху на бумаге в любой теме. Цвета частей плана заданы атрибутами из
+   токенов темы и на листе не перечитываются — без этих правил тёмная тема
+   печатает кузов почти чёрным прямоугольником, а номера мест — цветом фона канвы. */
+@media print {
+  /* кузов и пол на бумаге светлые: тёмная тема иначе печатает чёрный прямоугольник */
+  .plan2d svg .plan-floor { fill: #fff; }
+  /* сетка пола — светлая, а не тёмными линиями токенов темы */
+  .plan2d svg .plan-grid { stroke: #c9d3df; }
+  /* тележки и проём — серые обводки документными чернилами */
+  .plan2d svg .plan-bogie { fill: #eef2f7; stroke: #8494a6; }
+  .plan2d svg .plan-door { fill: #8494a6; }
+  /* подписи частей вагона и шапка плана — читаемым тёмным цветом */
+  .plan2d svg .plan-part,
+  .plan2d svg .plan-caption { fill: #17222e; }
+  /* места груза сохраняют цвета типов, но обводка и номер читаются на бумаге */
+  .plan2d svg .plan-place { stroke: #17222e; }
+  .plan2d svg .plan-place-num { fill: #17222e; }
+  /* контур подсветки, центр тяжести и границы сцепа — тёмные на светлом полу */
+  .plan2d svg .plan-outline,
+  .plan2d svg .plan-ct-line { stroke: #17222e; }
+  .plan2d svg .plan-coupling { stroke: #8494a6; }
+}
+
+/* Служебное управление на бумаге бессмысленно и занимает место листа: кнопки
+   действий, фильтры и поиск каталога с историей не печатаем ни на одной
+   странице — на листе остаются план, ведомость, последовательность и таблицы. */
+@media print {
+.btn,
+.row-actions,
+.catalog-filter,
+input,
+select,
+textarea {
+display: none !important;
+}
+}
+
+/* Группы печатного вида сводки сравнения: рубрика направления со своими строками
+   не разрывается между страницами, подзаголовок группы не отрывается от строк —
+   иначе на бумаге строка проверки остаётся без своей рубрики. Селекторы намеренно
+   без «table.data tr»: общие правила таблиц ищутся тестами первыми в файле. */
+@media print {
+  .panel.compare-summary tbody { break-inside: avoid; }
+  .panel.compare-summary .group-head { break-after: avoid; }
+}

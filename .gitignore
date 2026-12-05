@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env*
+.playwright-mcp/
+scripts/
+docs/
+promts/
+public/
