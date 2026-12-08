@@ -30,6 +30,7 @@ import {
   cargoCodeLabel,
   cargoCodeKind,
   meansCountText,
+  plansCountText,
   orientationCode,
   wagonModelLabel,
   wagonRowLabel,
@@ -182,7 +183,7 @@ describe("коды типовых мест вне справочника (v83)",
   it("название модели и код поворота переживают пустые значения", () => {
     // сервер мог не отдать поле — подпись остаётся человекочитаемой
     expect(wagonRowLabel(undefined)).toBe("модель не указана");
-    expect(wagonRowLabel("нет-такой")).toBe("модель нет-такой");
+    expect(wagonRowLabel("нет-такой")).toBe("нет-такой");
   });
   it("Вариант номера модели — другая модель: имя соседа не заимствуется", () => {
     // «13-9004М» и «13-9004» — РАЗНЫЕ модели с разной грузоподъёмностью (40 т
@@ -190,10 +191,10 @@ describe("коды типовых мест вне справочника (v83)",
     // 68 т). Прежняя нормализация вариантов выдавала одну модель за другую: в
     // списке вагонов и в рекомендации вариант показывался именом базовой
     // платформы, и пользователь выбирал не тот вагон.
-    expect(wagonRowLabel("13-9004М")).toBe("модель 13-9004М");
-    expect(wagonModelLabel("11-К001")).toBe("модель 11-К001");
-    // точное совпадение по-прежнему даёт название из справочника панели
-    expect(wagonRowLabel("13-401")).toContain("13-401");
+    expect(wagonRowLabel("13-9004М")).toBe("13-9004М");
+    expect(wagonModelLabel("11-К001")).toBe("11-К001");
+    // точное совпадение по-прежнему даёт подпись из справочника панели
+    expect(wagonRowLabel("13-401")).toBe("13-401 (контейнеры, техника)");
     // код поворота и род груза переживают пустые значения
     expect(orientationCode(undefined)).toBe("");
     expect(orientationCode(null)).toBe("");
@@ -202,6 +203,16 @@ describe("коды типовых мест вне справочника (v83)",
   });
 
   it("число средств крепления согласуется со словом", () => {
+    expect(plansCountText(1)).toBe("1 план");
+    expect(plansCountText(2)).toBe("2 плана");
+    expect(plansCountText(4)).toBe("4 плана");
+    expect(plansCountText(5)).toBe("5 планов");
+    expect(plansCountText(11)).toBe("11 планов");
+    expect(plansCountText(21)).toBe("21 план");
+    // двузначные с остатком 2–4 согласуются как «плана»: «22 плана»
+    expect(plansCountText(22)).toBe("22 плана");
+    expect(plansCountText(24)).toBe("24 плана");
+    expect(plansCountText(0)).toBe("0 планов");
     expect(meansCountText(1)).toBe("1 средство");
     expect(meansCountText(0)).toBe("0 средств");
     expect(meansCountText(5)).toBe("5 средств");

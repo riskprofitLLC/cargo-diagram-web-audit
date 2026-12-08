@@ -9,11 +9,17 @@ import { api } from "../api/client";
 import type { PassportGapsResponse } from "../api/types";
 import { chapterGapTotalsOf, chaptersByFailureCode, failureCodeFilterCounts, gapFieldGroupsOf, passportGapsSummaryOf } from "../pages/expertisePacket";
 import { TU_DOC_FILE } from "../pages/normsChecks";
+import { DataTable, EmptyState, Panel } from "./ui";
 
-const FIELD_LABEL: Record<string, string> = {
+/** Подписи полей остатка словами: сырой код поля сервера владельцу ничего не
+ *  говорит. Словарь общий со страницей «Статус» — одна расшифровка на панель. */
+export const FIELD_LABEL: Record<string, string> = {
   tie_down_devices: "увязочные устройства",
   inner: "внутренние размеры",
   door: "дверной проём",
+  // приёмка зоны «цистерна»: пробел по объёму котла выходил сырым кодом поля
+  tank_volume_m3: "объём котла",
+  tare_ct_mm: "высота центра тяжести тары",
   "axle_load_t/wheels": "осность/осевая нагрузка",
   "boiler_diameter/length": "котёл: диаметр/длина",
   production_years: "годы выпуска",
@@ -66,26 +72,37 @@ function ChapterGapsList(props: { gaps: PassportGapsResponse; total?: number | n
   const filterCounts = failureCodeFilterCounts(summary.by_chapter, failureQuery);
   return (
     <div className="chapter-gaps">
-      <h3>Остаток по главам ТУ ЦМ-943</h3>
-      {/* v101: фильтр глав по кодам отказа сервера — ввод ищет по всей сводке,
-          поэтому найденную главу можно уточнить другим запросом */}
-      <label>
-        Отказ сервера{" "}
-        <input
-          value={failureQuery}
-          onChange={(e) => setFailureQuery(e.target.value)}
-          placeholder="код или подпись отказа"
-          aria-label="Фильтр глав по отказу сервера"
-        />
-      </label>{" "}
-      {/* v101: под фильтром видно, какой отказ оставил эти главы;
-          v102: и сколько глав из сводки он оставил */}
-      {failureQuery.trim() && (
-        <p className="muted small">
-          Показаны только главы, где возможен отказ «{failureQuery.trim()}» — осталось {filterCounts.remaining} из {filterCounts.total}.
-        </p>
-      )}
-      {Object.entries(shown).map(([chapter, cov]) => {
+      <h3 id="chapter-gaps-title">Остаток по главам ТУ ЦМ-943</h3>
+      {/* K4 приёмки: фильтр глав — своя группа полей, а не подпись над списком:
+          подпись поля прямо над главами выглядела заголовком самого списка */}
+      <div
+        className="panel-filters chapter-gaps-filter"
+        role="group"
+        aria-labelledby="chapter-gaps-filter-label"
+      >
+        {/* v101: фильтр глав по кодам отказа сервера — ввод ищет по всей сводке,
+            поэтому найденную главу можно уточнить другим запросом */}
+        <label htmlFor="chapter-gaps-failure-filter">
+          <span className="field-label" id="chapter-gaps-filter-label">Отказ сервера</span>
+          <input
+            id="chapter-gaps-failure-filter"
+            value={failureQuery}
+            onChange={(e) => setFailureQuery(e.target.value)}
+            placeholder="код или подпись отказа"
+            aria-label="Фильтр глав по отказу сервера"
+          />
+        </label>
+        {/* v101: под фильтром видно, какой отказ оставил эти главы;
+            v102: и сколько глав из сводки он оставил */}
+        {failureQuery.trim() && (
+          <p className="muted small">
+            Показаны только главы, где возможен отказ «{failureQuery.trim()}» — осталось {filterCounts.remaining} из {filterCounts.total}.
+          </p>
+        )}
+      </div>
+      {/* список глав — отдельный блок со своей подписью: он не часть фильтра */}
+      <section className="chapter-gaps-list" aria-labelledby="chapter-gaps-title">
+        {Object.entries(shown).map(([chapter, cov]) => {
         // v98: итог главы — счётчик моделей со всех групп и общий процент закрытия
         const totals = chapterGapTotalsOf(cov);
         return (
@@ -159,6 +176,7 @@ function ChapterGapsList(props: { gaps: PassportGapsResponse; total?: number | n
           </div>
         );
       })}
+      </section>
     </div>
   );
 }
@@ -177,8 +195,7 @@ export function PassportGapsPanel() {
   const edition = revisionsQ.data?.documents?.[TU_DOC_FILE];
   const fields = useMemo(() => Object.keys(q.data?.by_field ?? {}), [q.data]);
   return (
-    <section aria-label="Паспортные данные: остаток">
-      <h2>Паспортные данные — остаток</h2>
+    <Panel className="passport-gaps" title="Паспортные данные — остаток">
       {q.isError ? (
         <p className="error">Реестр остатка недоступен</p>
       ) : q.data ? (
@@ -191,50 +208,57 @@ export function PassportGapsPanel() {
               .map(([f, n]) => `${FIELD_LABEL[f] ?? f} — ${n}`)
               .join(", ") || "—"}
           </p>
-          <label>
-            Поле{" "}
-            <select value={field} onChange={(e) => setField(e.target.value)} aria-label="Фильтр по полю остатка">
-              <option value="all">все</option>
-              {fields.map((f) => (
-                <option key={f} value={f}>{FIELD_LABEL[f] ?? f}</option>
-              ))}
-            </select>
-          </label>{" "}
-          <label>
-            Модель{" "}
-            <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="например, 15-1620" aria-label="Фильтр по модели" />
-          </label>
-          <div role="group" aria-label="Экспорт остатка">
-            <button className="btn ghost sm" aria-label="Скачать остаток в CSV"
-              onClick={() => downloadText("passport-gaps.csv", gapsToCsv(q.data.gaps), "text/csv")}>CSV</button>{" "}
-            <button className="btn ghost sm" aria-label="Скачать остаток в JSON"
-              onClick={() => downloadText("passport-gaps.json", JSON.stringify(q.data.gaps, null, 2), "application/json")}>JSON</button>
+          {/* фильтры и выгрузка остатка — одной строкой над списком */}
+          <div className="panel-filters">
+            <label>
+              Поле{" "}
+              <select value={field} onChange={(e) => setField(e.target.value)} aria-label="Фильтр по полю остатка">
+                <option value="all">все</option>
+                {fields.map((f) => (
+                  <option key={f} value={f}>{FIELD_LABEL[f] ?? f}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Модель{" "}
+              <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="например, 15-1620" aria-label="Фильтр по модели" />
+            </label>
+            <div role="group" aria-label="Экспорт остатка" className="panel-filters-actions">
+              <button className="btn ghost sm" aria-label="Скачать остаток в CSV"
+                onClick={() => downloadText("passport-gaps.csv", gapsToCsv(q.data.gaps), "text/csv")}>CSV</button>{" "}
+              <button className="btn ghost sm" aria-label="Скачать остаток в JSON"
+                onClick={() => downloadText("passport-gaps.json", JSON.stringify(q.data.gaps, null, 2), "application/json")}>JSON</button>
+            </div>
           </div>
           {/* v95: по клику на главу — её модели с метками, цитата нормы и ссылки на источники */}
           <ChapterGapsList gaps={q.data} total={stateQ.data?.total} edition={edition} />
+
           {q.data.gaps.length === 0 ? (
-            <p className="muted">По выбранным фильтрам остаток пуст.</p>
+            /* фильтр ничего не оставил: называем причину и следующий шаг */
+            <EmptyState title="По выбранным фильтрам остаток пуст.">
+              <p className="muted small">Снимите фильтр по полю или модели — реестр покажет остаток снова.</p>
+            </EmptyState>
           ) : (
-            <table>
-              <thead>
-                <tr><th>Модель</th><th>Поля</th><th>Что требуется</th><th>Где искали</th></tr>
-              </thead>
-              <tbody>
-                {q.data.gaps.map((g) => (
-                  <tr key={g.model}>
-                    <td>{g.model}</td>
-                    <td>{g.fields.map((f) => FIELD_LABEL[f] ?? f).join(", ")}</td>
-                    <td>{g.requirement}</td>
-                    <td className="muted">{g.searched}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            /* реестр остатка — таблицей единой оболочки: подписи полей словами */
+            <DataTable<PassportGapsResponse["gaps"][number]>
+              rows={q.data.gaps}
+              rowKey={(g) => g.model}
+              columns={[
+                { key: "model", header: "Модель вагона", cell: (g) => g.model },
+                {
+                  key: "fields",
+                  header: "Незакрытые поля",
+                  cell: (g) => g.fields.map((f) => FIELD_LABEL[f] ?? f).join(", "),
+                },
+                { key: "requirement", header: "Что требуется", cell: (g) => g.requirement },
+                { key: "searched", header: "Где искали", cell: (g) => g.searched || "источник не назван" },
+              ]}
+            />
           )}
         </>
       ) : (
         <p className="muted">Загрузка остатка…</p>
       )}
-    </section>
+    </Panel>
   );
 }

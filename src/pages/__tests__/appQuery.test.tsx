@@ -130,11 +130,6 @@ CalcRequest;
 </div>
 ),
 }));
-vi.mock("../../components/StatusBar", () => ({
-  StatusBar: ({ plan }: { plan:
-Plan }) => (
-<div data-testid="status-bar">{plan.result_status}:{plan.norms.compliance_status}</div>),
-}));
 vi.mock("../../components/Plan2D", () => ({ Plan2D:
 
 
@@ -205,7 +200,7 @@ describe("App — дополнительные ветви результата",
   it("место без height не ломает расчёт верха груза (cargoTop)", () => {
     render(<QueryClientProvider client={new QueryClient()}><App /></QueryClientProvider>);
     fireEvent.click(screen.getByText("Рассчитать"));
-    expect(screen.getByTestId("status-bar").textContent).toContain("SUCCESS");
+    expect(screen.getByRole("region", { name: "Вердикт по плану" })).toHaveTextContent("План годится");
     expect(screen.getByTestId("wagon").textContent).toBe("11-217");
   });
 
@@ -266,7 +261,7 @@ unknown }).compliance_status;
     mocks.plan = needsData;
     render(<QueryClientProvider client={new QueryClient()}><App /></QueryClientProvider>);
     fireEvent.click(screen.getByText("Рассчитать"));
-    expect(screen.getByText(/Нужны дополнительные данные:/).textContent)
-      .toContain("серверу не хватает информации");
+    expect(screen.getByRole("region", { name: "Вердикт по плану" }))
+      .toHaveTextContent("серверу не хватает информации");
   });
 });

@@ -128,9 +128,6 @@ vi.mock("../../components/RequestForm", () => ({
     </div>
   ),
 }));
-vi.mock("../../components/StatusBar", () => ({
-  StatusBar: ({ plan }: { plan: Plan }) => <div data-testid="status-bar">{plan.result_status}</div>,
-}));
 vi.mock("../../components/Plan2D", () => ({ Plan2D: () => <div /> }));
 vi.mock("../../components/SequenceTable", () => ({ SequenceTable: () => <div /> }));
 vi.mock("../../components/FasteningPanel", () => ({ FasteningPanel: () => <div /> }));
@@ -222,11 +219,11 @@ describe("App — устаревшие итоги снимаются", () => {
   it("отказ расчёта снимает прежний план с экрана", () => {
     const view = render(<App />);
     fireEvent.click(screen.getByText("Рассчитать"));
-    expect(screen.getByTestId("status-bar")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Вердикт по плану" })).toBeInTheDocument();
     mocks.calcState = "error";
     mocks.calcError = "Слишком много запросов. Подождите немного и попробуйте снова.";
     view.rerender(<App />);
-    expect(screen.queryByTestId("status-bar")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Вердикт по плану" })).toBeNull();
     expect(screen.getByText(EMPTY_HINT)).toBeInTheDocument();
   });
 });
@@ -249,10 +246,11 @@ describe("App — заголовок листа для печати", () => {
     act(() => {
       mocks.calcOnDone?.(mocks.plan);
     });
-    expect(screen.getByTestId("status-bar")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Вердикт по плану" })).toBeInTheDocument();
     const head = () => document.querySelector(".print-head")?.textContent ?? "";
-    expect(head()).toContain("11-217");
+    expect(head()).toContain("11-217 (ящики, мешки, паллеты)");
     expect(head()).not.toContain("15-1001");
+    expect(head()).not.toContain("Цистерна");
     view.rerender(<App />);
     expect(head()).toContain("план p1");
     expect(head()).not.toContain("15-1001");

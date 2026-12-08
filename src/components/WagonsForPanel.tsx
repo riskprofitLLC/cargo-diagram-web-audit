@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import { formatApiError } from "../api/errors";
-import { PRODUCTION_STATUS_LABEL, wagonKindLabel, wagonRowLabel, wagonTypeHint } from "./labels";
+import { compareWagonsById, PRODUCTION_STATUS_LABEL, wagonKindLabel, wagonRowLabel, wagonTypeHint } from "./labels";
 // категории груза — единый источник с формой расчёта: подписи и пояснения словами
 import { CARGO_CATEGORIES } from "../api/cargo";
 
@@ -99,7 +99,7 @@ export function WagonsForPanel() {
                     </tr>
                   </thead>
                   <tbody>
-                    {wagons.slice(0, 40).map((w) => (
+                    {[...wagons].sort((a, b) => compareWagonsById(a.wagon_id, b.wagon_id)).slice(0, 40).map((w) => (
                       <tr key={w.wagon_id}>
                         {/* модель названием из общего словаря; точный код — в подсказке */}
                         <td title={`модель ${w.wagon_id}`}>{wagonRowLabel(w.wagon_id)}</td>

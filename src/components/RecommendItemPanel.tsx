@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import { formatApiError } from "../api/errors";
 import { productionStatusLabel } from "./labels";
 import { recommendReasonText, utilizationText } from "./compareText";
-import { normRefText, wagonModelLabel } from "./labels";
+import { compareWagonsById, normRefText, wagonModelLabel } from "./labels";
 import { cargoItemLabel } from "./reasons";
 
 interface ItemOption {
@@ -181,7 +181,7 @@ export function RecommendItemPanel() {
                     )}
                     {result.wagons && result.wagons.length > 0 && (
                       <ul>
-                        {result.wagons.slice(0, 5).map((w) => (
+                        {[...result.wagons].sort((a, b) => compareWagonsById(a.wagon_id, b.wagon_id)).slice(0, 5).map((w) => (
                           <li key={w.wagon_id}>
                             {wagonModelLabel(w.wagon_id, w.name)} — вагонов: {w.wagons_needed}, занято{" "}
                             {utilizationText(w.wagons_needed, w.payload_utilization)} грузоподъёмности

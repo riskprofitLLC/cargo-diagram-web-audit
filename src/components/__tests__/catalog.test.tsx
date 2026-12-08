@@ -1,4 +1,8 @@
-// Панель каталога: группировка, загрузка, ошибка и повтор запроса.
+// Панель каталога: сводка «какие грузы принимает тип вагона», загрузка, ошибка и повтор.
+// Сводка идёт по типам вагона, но паспортные значения группы — на экране: срок
+// службы, состав выпуска и объём (котёл цистерны либо бункеры кузова). Модель,
+// габариты, грузоподъёмность, тара и база тележек показывает таблица моделей
+// экрана «Каталог» — построчный список всех моделей дважды не дублируем.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -80,8 +84,7 @@ const EDGE_CATALOG: Catalog = {
       cargo_categories: [],
     },
     {
-      // цистерна: объём принадлежит котлу, а не кузову — сервер отдаёт его тем же
-      // ответом /v1/catalog, и каталог обязан его назвать (как бункеры хоппера)
+      // цистерна объём принадлежит котлу а не кузову
       wagon_id: "tank-edge",
       type: "tank",
       tank: true,
@@ -97,7 +100,7 @@ const EDGE_CATALOG: Catalog = {
 };
 
 beforeEach(() => {
-  vi.mocked(api.catalog).mockReset();
+vi.mocked(api.catalog).mockReset();
 });
 
 describe("CatalogView", () => {
@@ -106,18 +109,45 @@ describe("CatalogView", () => {
     expect(html).toContain("Крытые вагоны");
     expect(html).toContain("Полувагоны");
     expect(html).toContain("Вагоны-хопперы");
-    expect(html).not.toContain("11-217");
+    expect(html).toContain("Тарно-штучные");
+    expect(html).toContain("Насыпные");
+  });
 
-    const open = renderToStaticMarkup(<CatalogView catalog={CATALOG} initialOpenGroup="Крытые вагоны" />);
-    expect(open).toContain("11-217");
-    expect(open).toContain("Тарно-штучные");
-    expect(open).toContain("13844×2764×2737");
-    expect(open).toContain("в производстве");
+  it("паспортные колонки группы названы, а построчный список моделей не дублирует таблицу моделей", () => {
+    const html = renderToStaticMarkup(<CatalogView catalog={CATALOG} />);
+    // сводка по типам: габариты и грузоподъёмность модели остались в таблице
+    // моделей экрана «Каталог» — здесь их нет
+    expect(html).not.toContain("13844×2764×2737");
+    expect(html).not.toContain("Грузоподъёмность");
+    // зато паспортные значения группы показаны: срок службы и состав выпуска
+    expect(html).toContain("Срок службы");
+    expect(html).toContain("в производстве");
+  });
 
-    const hopper = renderToStaticMarkup(<CatalogView catalog={CATALOG} initialOpenGroup="Вагоны-хопперы" />);
-    expect(hopper).toContain("19-752");
-    expect(hopper).toContain("94 м³");
-    expect(html).toContain("колея 1520 мм");
+  it("объём котла цистерны назван в каталоге, а не молчащая пустая ячейка", () => {
+    // у цистерны кузова нет: объём принадлежит котлу — тем же словом, что в
+    // карточке модели и таблице моделей экрана «Каталог»
+    const html = renderToStaticMarkup(<CatalogView catalog={EDGE_CATALOG} />);
+    expect(html).toContain("котёл 78 м³");
+  });
+
+  it("объём бункеров хоппера назван своим словом", () => {
+    const html = renderToStaticMarkup(<CatalogView catalog={CATALOG} />);
+    expect(html).toContain("бункеры 94 м³");
+  });
+
+  it("срок службы группы диапазоном, состав выпуска — с числом моделей", () => {
+    const html = renderToStaticMarkup(<CatalogView catalog={CATALOG} />);
+    // крытые: единственная модель со сроком 32 года
+    expect(html).toContain("32");
+    // состав выпуска назван словами словаря с числом моделей группы
+    expect(html).toContain("в производстве: 1");
+  });
+
+  it("срок службы без опубликованного значения назван причиной, а не прочерком", () => {
+    // платформа EDGE_CATALOG: срока службы в каталоге нет — «не опубликовано»
+    const html = renderToStaticMarkup(<CatalogView catalog={EDGE_CATALOG} />);
+    expect(html).toContain("не опубликовано");
   });
 
   it("показывает понятные названия групп и запасные значения", () => {
@@ -127,15 +157,8 @@ describe("CatalogView", () => {
     expect(html).toContain("Прочие");
     // думпкар назван по виду ПС, а не общей группой открытых вагонов
     expect(html).toContain("Думпкары");
-
-    const platform = renderToStaticMarkup(<CatalogView catalog={EDGE_CATALOG} initialOpenGroup="Платформы" />);
-    expect(platform).toContain("13300×2770");
-    expect(platform).toContain("снят с производства");
-    expect(platform).toContain("—");
-
-    const unknown = renderToStaticMarkup(<CatalogView catalog={EDGE_CATALOG} initialOpenGroup="Прочие вагоны" />);
-    expect(unknown).toContain("нет данных");
-    expect(unknown).toContain("—");
+    // группа без опубликованных родов груза — прочерк, а не пустое место
+    expect(html).toContain("—");
   });
 
   it("неизвестный тип ПС не показывается голым кодом сервера", () => {
@@ -151,37 +174,28 @@ describe("CatalogView", () => {
   });
 
   it("номенклатура показана названиями категорий, а не внутренними кодами", () => {
-    const open = renderToStaticMarkup(<CatalogView catalog={CATALOG} initialOpenGroup="Крытые вагоны" />);
-    expect(open).toContain("Тарно-штучные");
-    expect(open).not.toContain("tarno-shtuchny");
+    const html = renderToStaticMarkup(<CatalogView catalog={CATALOG} />);
+    expect(html).toContain("Тарно-штучные");
+    expect(html).not.toContain("tarno-shtuchny");
   });
 
-  it("категория без названия в каталоге — показываем её код как есть", () => {
+  it("категория без названия в каталоге — подпись из словаря панели", () => {
     const noNames: Catalog = {
       doc: "крайние случаи",
       updated: "2026-11-08",
       gauge_mm: 1520,
       wagons: [{
-        wagon_id: "nn-1", type: "covered", payload_t: 60,
+        wagon_id: "nn-1",
+        type: "covered",
+        payload_t: 60,
         inner_mm: { length: 10000, width: 3000 },
         cargo_categories: [{ category: "tarno-shtuchny", name: "", chapter: "гл. 11", items: 1 }],
       }],
     };
-    const html = renderToStaticMarkup(<CatalogView catalog={noNames} initialOpenGroup="Крытые вагоны" />);
+    const html = renderToStaticMarkup(<CatalogView catalog={noNames} />);
     // род груза берём из общего словаря панели, а не печатаем код сервера
     expect(html).toContain("Тарно-штучные грузы");
     expect(html).not.toContain("tarno-shtuchny");
-  });
-});
-
-describe("CatalogView — объём цистерны", () => {
-  it("объём котла назван в каталоге, а не молчание пустой ячейки", () => {
-    // /v1/catalog отдаёт tank_volume_m3 наравне с hopper_volume_m3; панель знала
-    // только про бункеры хоппера — у цистерны в каталоге не было объёма вовсе,
-    // хотя карточка модели тот же объём показывает
-    // группа свёрнута по умолчанию — раскрываем цистерны, как пользователь
-    const html = renderToStaticMarkup(<CatalogView catalog={EDGE_CATALOG} initialOpenGroup="Цистерны" />);
-    expect(html).toContain("78 м³");
   });
 });
 
@@ -193,24 +207,18 @@ describe("CatalogPanel", () => {
     expect(screen.getByText("Загружаем каталог вагонов…")).toBeInTheDocument();
   });
 
-  it("загружает каталог и раскрывает группу с клавиатуры", async () => {
-    const user = userEvent.setup();
+  it("загружает каталог и показывает сводку по типам", async () => {
     vi.mocked(api.catalog).mockResolvedValue(CATALOG);
     render(<CatalogPanel />);
 
-    const group = await screen.findByRole("button", { name: /Крытые вагоны/ });
-    expect(group).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
-
-    group.focus();
-    await user.keyboard("{Enter}");
-    expect(group).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("table")).toBeInTheDocument();
-    expect(screen.getAllByRole("columnheader").every((header) => header.getAttribute("scope") === "col")).toBe(true);
-
-    await user.keyboard("{Enter}");
-    expect(group).toHaveAttribute("aria-expanded", "false");
-  });
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name:"Тип вагона" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Какие грузы принимает" })).toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader").every((h) => h.getAttribute("scope") === "col")).toBe(true);
+    // число моделей группы — в своей колонке
+    const counts = screen.getAllByRole("cell").map((c) => c.textContent).filter((t) => t === "1");
+    expect(counts.length).toBeGreaterThan(0);
+});
 
   it("показывает ошибку и повторяет запрос после нажатия «Повторить»", async () => {
     const user = userEvent.setup();
@@ -222,7 +230,7 @@ describe("CatalogPanel", () => {
 
     await user.click(screen.getByRole("button", { name: "Повторить" }));
 
-    await waitFor(() => expect(screen.getByRole("button", { name: /Крытые вагоны/ })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("table")).toBeInTheDocument());
     expect(api.catalog).toHaveBeenCalledTimes(2);
     expect(screen.queryByText(/Не удалось загрузить каталог/)).not.toBeInTheDocument();
   });
@@ -260,7 +268,7 @@ describe("CatalogPanel", () => {
 
     await user.click(screen.getByRole("button", { name: "Повторить" }));
 
-    await waitFor(() => expect(screen.getByRole("button", { name: /Крытые вагоны/ })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("table")).toBeInTheDocument());
     expect(api.catalog).toHaveBeenCalledTimes(2);
   });
 });

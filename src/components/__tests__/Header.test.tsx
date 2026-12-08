@@ -64,7 +64,18 @@ describe("Header", () => {
 
   it("health=offline + offlineCount>0 -> показывает количество планов", () => {
     const html = renderHeader({ health: "offline", offlineCount: 3 });
-    expect(html).toContain("офлайн: 3 планов в кэше");
+    // согласование по числу: «3 плана», а не «3 планов»
+    expect(html).toContain("офлайн: 3 плана в кэше");
+  });
+
+  it("число планов в кэше согласуется: «1 план», «2 плана», «5 планов»", () => {
+    // после первого же расчёта чип показывал «1 планов» — приёмка зоны
+    // «цистерна» в офлайн-режиме
+    expect(renderHeader({ health: "offline", offlineCount: 1 })).toContain("офлайн: 1 план в кэше");
+    expect(renderHeader({ health: "offline", offlineCount: 2 })).toContain("офлайн: 2 плана в кэше");
+    expect(renderHeader({ health: "offline", offlineCount: 5 })).toContain("офлайн: 5 планов в кэше");
+    // ноль планов чипа не даёт вовсе
+    expect(renderHeader({ health: "offline", offlineCount: 0 })).not.toContain("планов");
   });
 
   it("health=degraded -> жёлтый чип 'сервер с ограничениями', а не «на связи»", () => {
@@ -91,5 +102,19 @@ describe("Header", () => {
   it("тема: dark показывает 'тема: тёмная'", () => {
     const html = renderHeader({ themeMode: "dark", resolved: "dark" });
     expect(html).toContain("тема: тёмная");
+  });
+
+  it("роль каждой группы разделов названа словом и доступна без подписи на экране", () => {
+    // на телефоне и планшете видимую подпись роли прячет CSS ради ширины шапки:
+    // без aria-label группировка «работа / инструменты» пропала бы совсем
+    const html = renderHeader();
+    for (const role of ["Работа оператора", "Инструменты эксперта", "Инструменты владельца"]) {
+      expect(html).toContain(`role="group" aria-label="${role}"`);
+    }
+  });
+
+  it("режим темы назван словом в aria-label даже когда подпись спрятана", () => {
+    const html = renderHeader({ themeMode: "light", resolved: "light" });
+    expect(html).toContain('aria-label="тема: светлая — нажмите, чтобы переключить"');
   });
 });

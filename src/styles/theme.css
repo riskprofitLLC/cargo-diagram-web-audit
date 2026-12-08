@@ -60,8 +60,29 @@
   --shadow-2: 0 4px 14px rgba(0, 0, 0, 0.35);
   --dur: 160ms;
   --ease: ease-out;
+  /* шкала текста дизайн-системы: заголовок, основной, панельный, мелкий */
+  --fs-xl: 20px;
+  --fs-lg: 15px;
+  --fs-md: 13px;
+  --fs-sm: 12px;
+  /* шкала отступов оболочки */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  /* вердикт уровня 1: фон и рамка берутся у статуса плана */
+  --verdict-bg: var(--ok-bg);
+  --verdict-border: var(--ok);
+  /* единая рамка фокуса оболочки (WCAG 2.2) */
+  --focus-ring: 2px solid var(--accent);
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* сетка оболочки: подушка, ширина колонки формы, зазор колонок */
+  --shell-pad: var(--sp-4);
+  --col-form: 400px;
+  --col-gap: var(--sp-4);
 }
 
 html[data-theme="light"] {
@@ -101,6 +122,23 @@ html[data-theme="light"] {
   --scene-bogie: #c9d3df;
   --shadow-1: 0 1px 2px rgba(23, 34, 46, 0.08);
   --shadow-2: 0 4px 14px rgba(23, 34, 46, 0.12);
+  /* токены дизайн-системы в светлой теме: шкала та же, статусы светлые */
+  --fs-xl: 20px;
+  --fs-lg: 15px;
+  --fs-md: 13px;
+  --fs-sm: 12px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --verdict-bg: var(--ok-bg);
+  --verdict-border: var(--ok);
+  --focus-ring: 2px solid var(--accent);
+  --shell-pad: var(--sp-4);
+  --col-form: 400px;
+  --col-gap: var(--sp-4);
 }
 
 * { box-sizing: border-box; }
@@ -119,7 +157,9 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.8px; color: v
 h3 { font-size: 13px; margin: 14px 0 6px; font-weight: 600; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+/* рамка фокуса оболочки — из токена --focus-ring: одна намеренная толщина и
+   цвет акцента в обеих темах, вместо литерала в каждом правиле */
+:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: var(--r-sm); }
 .mono { font-family: var(--mono); }
 .muted { color: var(--text-dim); }
 .small { font-size: 12px; }
@@ -131,18 +171,56 @@ a:hover { text-decoration: underline; }
 .tight { margin: 0; }
 
 .app { display: flex; flex-direction: column; height: 100vh; }
+/* Шапка — сетка из двух рядов на любой ширине: название со связью сверху,
+   полоса разделов отдельной строкой во всю ширину. Так семь кнопок всегда
+   остаются строго в одной строке, а страница не уезжает по горизонтали. */
 .app-header {
-  display: flex; align-items: center; gap: 12px;
-  padding: 10px 16px; border-bottom: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "logo head side"
+    "tabs tabs tabs";
+  align-items: center;
+  column-gap: var(--sp-3);
+  row-gap: var(--sp-1);
+  padding: var(--sp-2) var(--shell-pad);
+  border-bottom: 1px solid var(--border);
   background: var(--surface-1);
-  position: sticky; top: 0; z-index: 10;
+  position: sticky;
+  top: 0;
+  z-index: 10;
 }
-.app-header .logo { width: 22px; height: 22px; border: 2px solid var(--accent); border-radius: var(--r-sm); position: relative; flex: none; }
+.app-header .logo { grid-area: logo; }
+.app-header .title { grid-area: head; }
+.app-header .head-side { grid-area: side; }
+.app-header .tabs { grid-area: tabs; min-width: 0; }
+.app-header .logo { width: 22px; height: 22px; border: 2px solid var(--accent); border-radius: var(--r-sm); position: relative; }
 .app-header .logo::after { content: ""; position: absolute; right: -2px; top: 6px; width: 8px; height: 8px; border: 2px solid var(--warn); border-radius: 2px; }
 .app-header .title small { color: var(--text-dim); font-weight: 400; margin-left: 8px; }
 .app-header .spacer, .spacer { flex: 1; }
-.tabs { display: flex; gap: 4px; }
-
+/* связь и тема — своей парой в шапке и не сжимаются: полоса разделов
+   отдаёт им ширину, а не наоборот */
+.head-side { display: flex; align-items: center; gap: var(--sp-1); flex: none; }
+/* полоса разделов: строго одна строка без переносов. Всё, что в неё не влезло
+   (телефон), прокручивается внутри полосы — страница по горизонтали не едет */
+.tabs {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* запас сверху и снизу: полоса является контейнером прокрутки и обрезала бы
+     кольцо видимого фокуса кнопок */
+  padding-block: var(--sp-1);
+}
+.tabs::-webkit-scrollbar { display: none; }
+/* группа разделов одной роли едет по полосе целиком и не рвётся между прокрутками */
+.app-header .nav-group { display: flex; align-items: center; gap: var(--sp-1); flex: none; }
+.app-header .group-label { font-size: var(--fs-sm); color: var(--text-dim); white-space: nowrap; margin-right: var(--sp-1); }
+/* короткая подпись роли — только там, где полная не влезает в одну строку */
+.group-label-short { display: none; }
 .app-main { display: flex; flex: 1; min-height: 0; }
 
 /* --- кнопки --- */
@@ -159,6 +237,9 @@ a:hover { text-decoration: underline; }
 /* кнопки действий строки не сжимаются переполненной ячейкой — иначе подпись
    рвётся по словам и кнопки одного класса получают разную высоту */
 .row-actions .btn { flex-shrink: 0; }
+/* кнопки полосы разделов не сжимаются и не переносятся: семь подписей остаются
+   читаемыми одной строкой, а всё лишнее уходит в прокрутку полосы */
+.tabs .btn { flex: none; }
 .btn:hover { border-color: var(--accent); }
 .btn:disabled { opacity: 0.55; cursor: default; }
 .btn.primary { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; font-weight: 600; }
@@ -228,7 +309,7 @@ input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px v
 /* рамку фокуса с клавиатуры не гасим: свечение поля видно, но без явного
    контура обход с клавиатуры теряет видимый фокус */
 input:focus-visible,
-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 input.invalid { border-color: var(--bad); }
 input[type="checkbox"] { width: auto; }
 /* чекбокс сам по себе мелкий — целью касания делает подпись, обёрнутая в label */
@@ -237,8 +318,20 @@ label.field:has(> input[type="checkbox"]) { display: flex; align-items: center; 
 .field-error { color: var(--bad-text); font-size: 12px; margin: 4px 0 0; }
 
 .item-card { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 10px; margin-bottom: 10px; background: var(--surface-2); }
+/* свёрнутая строка позиции списка и кнопка раскрытия правки */
+.item-card .item-summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; flex: 1; min-width: 0; }
+.item-card .item-summary-name { font-weight: 600; color: var(--text); font-size: 13px; }
+.item-card .item-summary-dims { color: var(--text-dim); font-family: var(--mono); font-size: 12px; }
+.item-card .item-toggle {
+  background: none; border: none; cursor: pointer; color: var(--text-dim);
+  font-size: 12px; padding: 6px 8px; min-height: 26px; white-space: nowrap;
+}
+.item-card .item-toggle:hover { color: var(--accent-text); }
+/* блок правки позиции скрыт, когда строка свёрнута */
+.item-card .item-body.collapsed { display: none; }
 .item-card .item-head { display: flex; gap: 6px; align-items: flex-start; }
-.item-card .num-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+/* числовые поля позиции не пять в ряд: сетка подстраивается под ширину колонки формы */
+.item-card .num-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin-top: 8px; }
 .subfield { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .subfield.grow { flex: 1; }
 .sub-label { font-size: 12px; color: var(--text-dim); line-height: 1.25; }
@@ -267,6 +360,44 @@ label.field:has(> input[type="checkbox"]) { display: flex; align-items: center; 
   padding: 10px 0; border-top: 1px solid var(--border); margin-bottom: 0;
 }
 
+/* --- пошаговая форма расчёта (этап 3) --- */
+.form-step { margin-bottom: var(--sp-3); }
+.step-title {
+  font-size: var(--fs-md); font-weight: 600; color: var(--text);
+  margin: var(--sp-2) 0; padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--border);
+}
+.step-subtitle {
+  font-size: var(--fs-sm); font-weight: 600; color: var(--text-dim);
+  margin: var(--sp-2) 0 var(--sp-1);
+}
+/* итог по грузу строкой: типы, места, масса и остаток грузоподъёмности */
+.cargo-summary {
+  font-size: var(--fs-sm); color: var(--text);
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--r-md); padding: var(--sp-2); margin: 0 0 var(--sp-2);
+}
+/* действия шага: кнопка позиции и выборы справочника/комплекта в одном ряду */
+.step-actions {
+  display: flex; gap: var(--sp-2); align-items: flex-end;
+  flex-wrap: wrap; margin-bottom: var(--sp-2);
+}
+.step-actions .field { flex: 1 1 160px; margin-bottom: 0; }
+.step-actions .btn { flex: 0 0 auto; min-height: 34px; }
+/* «Дополнительно» свёрнуто по умолчанию — редкие настройки не занимают место шагов */
+.form-more {
+  border: 1px solid var(--border); border-radius: var(--r-md);
+  padding: var(--sp-2); margin-bottom: var(--sp-2);
+}
+.form-more summary {
+  cursor: pointer; font-size: var(--fs-sm); font-weight: 600;
+  color: var(--text-dim);
+  min-height: 28px; display: flex; align-items: center; gap: 6px;
+}
+.form-more[open] summary { color: var(--text); margin-bottom: var(--sp-2); }
+/* поиск модели и карточка выбранной модели */
+.wagon-picker .wagon-card { margin-top: var(--sp-2); }
+
 /* --- рабочая область --- */
 .workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .statusbar {
@@ -282,6 +413,43 @@ label.field:has(> input[type="checkbox"]) { display: flex; align-items: center; 
 .norms-checks summary { cursor: pointer; color: var(--text-dim); min-height: 24px; padding: 3px 0; }
 .norms-checks ul { margin: 8px 0; padding-left: 18px; }
 .norms-checks li { margin-bottom: 4px; }
+
+/* --- экран результата: четыре уровня --- */
+/* уровень 1 — вердикт: статус словами, главная причина, следующее действие */
+.verdict {
+  margin: var(--sp-3) var(--shell-pad) 0;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--verdict-bg);
+  border: 1px solid var(--border);
+  /* цветная полоса слева: исход плана виден без чтения текста */
+  border-left: 4px solid var(--verdict-border);
+  border-radius: var(--r-lg);
+}
+.verdict.warn { --verdict-bg: var(--warn-bg); --verdict-border: var(--warn); }
+.verdict.bad { --verdict-bg: var(--bad-bg); --verdict-border: var(--bad); }
+.verdict.info { --verdict-bg: var(--surface-2); --verdict-border: var(--info); }
+.verdict-title { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-xl); line-height: 1.3; }
+.verdict-title .mark { width: 10px; height: 10px; border-radius: 50%; background: var(--verdict-border); flex: none; }
+.verdict-reason { margin: var(--sp-2) 0 0; line-height: 1.45; }
+/* что изменить, чтобы обойти отказ — списком под причиной */
+.verdict-actions { margin: var(--sp-2) 0 0; padding-left: 20px; line-height: 1.45; }
+.verdict-next { margin-top: var(--sp-3); }
+/* второстепенные чипы под вердиктом перестали быть равнозначными ему */
+.verdict-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+
+/* уровень 2 — ключевые числа и файлы плана */
+.result-files { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; padding: var(--sp-3) var(--shell-pad) 0; }
+.metrics { display: flex; flex: 1 1 auto; gap: var(--sp-3); flex-wrap: wrap; }
+.metric { flex: 1 1 120px; min-width: 0; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: 2px; }
+.metric .value { font-size: var(--fs-xl); font-weight: 600; color: var(--text); }
+.metric .label { font-size: var(--fs-sm); color: var(--text-dim); line-height: 1.35; }
+/* файлы плана — рядом с числами, причиной блокировки словом */
+.files { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+
+/* уровень 4 — подробности во вкладках */
+.result-tabs { padding: var(--sp-3) var(--shell-pad) var(--sp-4); }
+.result-tablist { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.result-tablist .btn.active { color: var(--text); border-color: var(--accent); background: var(--surface-3); }
 
 /* виды не сжимаются в ноль: на невысоком окне сцена и план оставались без высоты
    и объёмный вид (продольный разрез) просто исчезал — лишнее уходит в прокрутку */
@@ -417,13 +585,26 @@ tr.best td { background: var(--warn-bg); font-weight: 600; }
   margin-top: 20px; font-size: 15px; font-weight: 600; color: var(--accent-text);
 }
 
+/* --- до 1200 px: подпись роли короткая, разделы остаются одной строкой --- */
+/* Полная подпись роли вместе с семью разделами в одну строку уже не влезает:
+   остаётся короткая, роль целиком названа в aria-label группы. */
+@media (max-width: 1200px) {
+  .app-header .group-label { display: none; }
+  .app-header .group-label-short { display: inline; }
+}
+
 /* --- адаптив под маленький экран (телефон): форма сверху во всю ширину, панели друг под другом --- */
 @media (max-width: 860px) {
-  .app-header { flex-wrap: wrap; gap: 8px; padding: 8px 10px; }
+  .app-header { gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); }
   .app-header .title small { display: none; }
-  /* семь вкладок одной строкой не влезают в телефон: без переноса шапка
-     растягивает страницу по горизонтали и план уезжает за край экрана */
-  .tabs { flex-wrap: wrap; }
+  /* режим темы на планшете — значком: подпись словами осталась в aria-label */
+  .app-header .theme-mode { display: none; }
+  /* семь разделов одной строкой на планшете вмещаются только плотнее:
+     промежутки между группами и отступы кнопок уменьшены, подписи не обрезаны */
+  .tabs { gap: var(--sp-1); }
+  /* кнопки полосы плотнее и мельче: семь разделов одной строкой на планшете
+     укладываются только так, подписи при этом остаются целиком */
+  .tabs .btn { font-size: var(--fs-md); padding: 6px var(--sp-2); min-height: 30px; }
   .app-main { flex-direction: column; overflow-y: auto; }
   .sidebar {
     width: 100%; min-width: 0; overflow: visible;
@@ -432,9 +613,21 @@ tr.best td { background: var(--warn-bg); font-weight: 600; }
   .workspace { flex: none; }
   .views { flex-direction: column; }
   .view-card { min-height: 340px; }
+  /* результат на телефоне: числа стопкой, файлы под ними, вкладки — полоса
+     с прокруткой внутри себя */
+  .result-files { flex-direction: column; align-items: stretch; }
+  .metrics { display: grid; grid-template-columns: repeat(2, 1fr); }
+  .files { justify-content: flex-start; }
+  .result-tablist { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--sp-1); }
+  .result-tablist .btn { flex: none; }
   .bottom { flex-direction: column; height: auto; min-height: 0; }
   .bottom .panel { min-height: 230px; }
-  .item-card .num-grid { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
+  /* числовые поля позиции на телефоне — два столбца: подписи перестают рваться,
+     а пять в ряд не влезают в 390 px */
+  .item-card .num-grid { grid-template-columns: repeat(2, 1fr); }
+  /* шаги формы и действия шага — во всю ширину колонки */
+  .step-actions { flex-direction: column; align-items: stretch; }
+  .step-actions .btn { width: 100%; }
   /* на узком экране каталог моделей показываем без горизонтальной прокрутки:
      второстепенные колонки убираем, ключевые остаются */
   .catalog table.data .col-secondary,
@@ -555,10 +748,159 @@ tr.best td { background: var(--warn-bg); font-weight: 600; }
   .panel.fast .body { overflow-x: auto; }
 }
 
+/* --- телефон (до 480px): шапка плотнее, разделы полосой с прокруткой --- */
+/* Семь разделов одной строкой не влезают в 390 px: полоса разделов
+   прокручивается внутри себя, а страница по горизонтали не двигается.
+   Подписи ролей короткие, роль целиком названа в aria-label группы. */
+@media (max-width: 480px) {
+  .app-header {
+    /* минимум 96 px у столбца названия: гибкий столбец с нулевым минимумом
+       сворачивался в 0 px, и «cargo-diagram» на телефоне пропадал с экрана */
+    grid-template-columns: auto minmax(96px, 1fr) auto;
+    column-gap: var(--sp-2);
+    row-gap: var(--sp-1);
+    padding: var(--sp-1) var(--sp-2);
+  }
+  .app-header .logo { width: 16px; height: 16px; }
+  /* название режем многоточием, а не переносом: вторая строка заголовка съедает
+     высоту шапки, которую на телефоне экономим */
+  .app-header .title {
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* режим темы на телефоне — значком: подпись словами осталась в aria-label,
+     а без неё первый ряд шапки не вмещает название и связь */
+  .app-header .theme-mode { display: none; }
+  /* полная подпись роли не влезает в полосу 390 px: остаётся короткая,
+     роль целиком названа в aria-label группы */
+  .app-header .group-label { display: none; }
+  .app-header .group-label-short { display: inline; }
+  /* полоса разделов прокручивается внутри себя и не переносится по словам:
+     семь кнопок во всю ширину 390 px не укладываются, а перенос давал три
+     ряда и шапку выше допустимых ~96 px */
+  .tabs {
+    flex-wrap: nowrap;
+    gap: var(--sp-1);
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-block: var(--sp-1);
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  /* кнопки полосы на телефоне плотнее планшетных: семь разделов одной строкой
+     укладываются только так, подписи при этом не обрезаны */
+  .tabs .btn { flex: none; font-size: var(--fs-md); padding: 6px var(--sp-2); min-height: 30px; }
+  /* группа едет по полосе целиком и не рвётся между прокрутками */
+  .app-header .nav-group { flex: none; }
+}
+
 /* v89: доп. атрибуты груза в карточке */
-.cargo-attrs summary { cursor: pointer; }
+/* раскрытие доп. атрибутов — цель касания не меньше 24 px (WCAG 2.2): строка
+   по умолчанию была высотой ~18 px и не попадала под палец */
+.cargo-attrs summary {
+  cursor: pointer;
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+}
 .cargo-attrs label { display: block; margin-top: 4px; }
 /* коды отказа сервера по главе ТУ (v100): подписи мелким текстом, код монospace */
 .chapter-gap-codes { margin: 2px 0 8px; }
 .chapter-gap-codes p { margin: 0 0 2px; }
 .chapter-gap-codes b { font-family: var(--mono); font-weight: 600; }
+
+/* --- экспорт статус паспорт история --- */
+/* кнопки выгрузки плана: файлы стоят сеткой одной высоты, а не inline-block
+   браузера — на узком экране ряд кнопок не съезжает и не рвётся */
+.download-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0 var(--sp-3);
+}
+.download-grid .btn { width: 100%; }
+/* метаданные плана (DXF, состояние проекта): строка «параметр — значение».
+   Подпись слева не переносим, значение занимает остаток строки. */
+table.meta-table th[scope="row"] {
+  width: 32%;
+  min-width: 170px;
+  color: var(--text-dim);
+  font-weight: 500;
+  vertical-align: top;
+}
+table.meta-table td { font-family: var(--sans); }
+/* пояснение под заголовком панели: что на экране и откуда данные */
+.panel-intro { margin: 0 0 var(--sp-3); color: var(--text-dim); font-size: 13px; line-height: 1.5; }
+/* итог панели числом и разбивкой — одной строкой, чтобы цифры не расползались */
+.panel-summary { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: baseline; margin: 0 0 var(--sp-3); }
+.panel-summary b { color: var(--text); }
+/* фильтры панели остатка — в ряд с переносом, а не столбиком на весь экран */
+.panel-filters { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: flex-end; margin-bottom: var(--sp-3); }
+.panel-filters label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-dim); }
+.panel-filters select, .panel-filters input { padding: 5px 8px; font-size: 13px; min-width: 180px; }
+/* пустое состояние внутри панели без лишней рамки и отступов */
+.panel .empty { padding: var(--sp-4) var(--sp-2); }
+/* панели одного экрана разделены воздухом, а не прилипают друг к другу */
+.history .panel + .panel,
+.status-page .panel + .panel { margin-top: var(--sp-3); }
+
+/* нормы */
+/* пошаговая лента экрана сверки: шаги разделены воздухом, заголовки — единой шкалой */
+.norms-step { margin-bottom: var(--sp-4); }
+.norms-step-head { display: flex; align-items: baseline; gap: var(--sp-2); }
+/* номер шага — мелкий значок перед заголовком, вне текста подписи */
+.norms-step-num {
+  flex: none; min-width: 22px; height: 22px; padding: 0 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: var(--surface-2); color: var(--text-dim);
+  font-size: var(--fs-sm); font-weight: 600;
+}
+/* свёрнутые блоки экрана норм: заголовок с номером на виду, тело — по запросу */
+.norms-fold { border-top: 1px solid var(--border); padding-top: var(--sp-2); margin-bottom: var(--sp-3); }
+.norms-fold-head { display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; }
+.norms-fold-head .step-title { flex: 1 1 auto; margin-right: var(--sp-2); }
+.norms-fold-toggle { flex: none; }
+.norms-fold-body.collapsed { display: none; }
+/* подпись эксперта и действия протокола — одной строкой с переносом по словам */
+.norms-sign,
+.norms-toolbar { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: flex-end; margin: var(--sp-2) 0; }
+.norms-sign label,
+.norms-toolbar label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text-dim); }
+/* на бумаге свёрнутые блоки раскрыты: протокол подписывается целиком */
+@media print {
+  .norms-fold-body.collapsed { display: block !important; }
+  /* кнопка раскрытия на листе не нужна: содержимое и так печатается */
+  .norms-fold-toggle { display: none !important; }
+}
+
+/* короткий результат сверки («РАСХОЖДЕНИЕ») не рвём по слогам в узкой колонке */
+.cell-nowrap { white-space: nowrap; }
+
+/* --- каталог (этап 4): разделы, навигация, единые отступы --- */
+/* меню разделов закреплено сверху экрана: из ленты восьми блоков каталог стал
+   четырьмя именованными разделами, переход — к нужному месту лентой */
+.catalog-nav {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; flex-wrap: wrap; gap: var(--sp-1);
+  padding: var(--sp-1) 0; margin-bottom: var(--sp-2);
+  background: var(--surface-1); border-bottom: 1px solid var(--border);
+}
+.catalog-nav-btn {
+  border: 1px solid var(--control-border); background: var(--surface-2);
+  color: var(--text-dim); border-radius: var(--r-md);
+  padding: 6px 12px; font: inherit; font-size: var(--fs-sm);
+  font-weight: 600; cursor: pointer; min-height: 32px;
+}
+.catalog-nav-btn:hover { border-color: var(--accent); color: var(--text); }
+.catalog-nav-btn[aria-current="true"] {
+  border-color: var(--accent); color: var(--accent-text); background: var(--surface-3);
+}
+/* раздел каталога: заголовок и содержимое с едиными отступами шкалы */
+.catalog-section { margin-bottom: var(--sp-4); scroll-margin-top: 56px; }
+.catalog-section > h2 { margin-top: var(--sp-3); }
+/* фильтры раздела моделей в один ряд на широком экране и столбиком на узком */
+.catalog-filters { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: flex-end; }
+.catalog-filters .catalog-filter { margin-bottom: 0; min-width: 220px; }

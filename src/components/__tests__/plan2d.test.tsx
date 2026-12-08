@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Plan2D } from "../Plan2D";
+import { planViewHelp } from "../viewHelpTexts";
 import type { Plan } from "../../api/types";
 import { WAGONS } from "../../api/client";
 
@@ -206,32 +207,39 @@ describe("Plan2D", () => {
     expect(textContent).not.toMatch(/\b(door|bogey|coupling|platform|wagon|cargo|mass|weight|height|width|length)\b/i);
   });
 });
-describe("Plan2D — гид по чтению плана", () => {
+describe("План сверху — гид по чтению плана", () => {
+  // пояснения вида переехали из тела чертежа в подсказку карточки «План сверху»:
+  // абзацы не занимают место вида, но текст и требования к нему те же
+  const help = planViewHelp(true).join(" ");
+
   it("объясняет расположение мест, ярусы и связь с другими видами", () => {
-    const html = renderToStaticMarkup(<Plan2D wagon={WAGONS["11-217"]} plan={BASE_PLAN} />);
     // расположение: слева направо вдоль вагона
-    expect(html).toContain("слева направо — вдоль вагона");
+    expect(help).toContain("слева направо — вдоль вагона");
     // вид сверху: ярусы наложены друг на друга — положение на плане ярусом не
     // является, ярусы переключаются кнопками (панель обещала обратное)
-    expect(html).not.toContain("чем выше стоят места на плане, тем выше ярус");
-    expect(html).toMatch(/ярусы наложены|один ярус/i);
+    expect(help).not.toContain("чем выше стоят места на плане, тем выше ярус");
+    expect(help).toMatch(/ярусы наложены|один ярус/i);
     // переключатель ярусов объяснён
-    expect(html).toContain("«все ярусы» показывает весь груз целиком");
+    expect(help).toContain("«все ярусы» показывает весь груз целиком");
     // габаритная подпись над планом названа
-    expect(html).toContain("Подпись над планом называет размеры вагона и число мест");
+    expect(help).toContain("Подпись над планом называет размеры вагона и число мест");
     // связь видов: подсветка места видна в 3D и последовательности
-    expect(html).toContain("то же место подсветится в 3D-виде и в последовательности погрузки");
+    expect(help).toContain("то же место подсветится в 3D-виде и в последовательности погрузки");
   });
 
   it("объясняет, что означает каждый элемент вида сверху", () => {
-    const html = renderToStaticMarkup(<Plan2D wagon={WAGONS["11-217"]} plan={BASE_PLAN} />);
     // прямоугольник = место груза с номером, цвет = тип груза
-    expect(html).toContain("Каждый прямоугольник — одно место груза");
-    expect(html).toContain("цвет прямоугольника соответствует типу груза");
+    expect(help).toContain("Каждый прямоугольник — одно место груза");
+    expect(help).toContain("цвет прямоугольника соответствует типу груза");
     // крестик = центр тяжести, подписи тележки и двери словами
-    expect(html).toContain("центр тяжести всего груза");
+    expect(help).toContain("центр тяжести всего груза");
     // подсказка про наведение и стрелки — как выделить место
-    expect(html).toContain("Наведите курсор на место или пройдите стрелками при фокусе на плане");
+    expect(help).toContain("Наведите курсор на место или пройдите стрелками при фокусе на плане");
+  });
+
+  it("без проёма пояснение не называет подписи, которых на чертеже нет", () => {
+    const noDoor = planViewHelp(false).join(" ");
+    expect(noDoor).not.toContain("и у проёма обозначают эти части вагона");
   });
 });
 

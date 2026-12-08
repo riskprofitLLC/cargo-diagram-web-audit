@@ -148,6 +148,31 @@ describe("CargoCatalogPanel", () => {
     expect(screen.getByText(/плотность 750 кг\/м³/)).toBeInTheDocument();
   });
 
+  it("категория без габаритов и массы объяснена: у таких грузов отдельных мест нет", async () => {
+    // наливные и насыпные грузы живого каталога не имеют ни габаритов, ни массы —
+    // прочерки в двух колонках подряд читались как неполные данные, хотя предел
+    // для такого груза сервер считает по объёму котла или бункеров
+    vi.mocked(api.cargoCatalog).mockResolvedValue({
+      categories: [
+        {
+          id: "liquid",
+          name: "Наливные грузы",
+          chapter: "ГЛАВА_12",
+          wagons: ["tank"],
+          items: [{ type_id: "tank-diesel", length: null, width: null, height: null, mass: null, density_kg_m3: null }],
+        },
+      ],
+    });
+    const { container } = render(<CargoCatalogPanel />);
+    await waitFor(() => expect(container.textContent).toContain("1 категорий"));
+    const btn = screen.getByText("Наливные грузы").closest("button");
+    await act(async () => { btn?.click(); });
+    await waitFor(() => expect(screen.getByText(/дизельное топливо/)).toBeInTheDocument());
+    // причина прочерков названа словами
+    expect(container.textContent).toMatch(/отдельных мест у грузов этой категории нет/i);
+    expect(container.textContent).toMatch(/объём[а-я]* котла|бункер/i);
+  });
+
   it("показывает ошибку сети и кнопку повтора", async () => {
     vi.mocked(api.cargoCatalog).mockRejectedValue(new Error("network error"));
     const { container } = render(<CargoCatalogPanel />);

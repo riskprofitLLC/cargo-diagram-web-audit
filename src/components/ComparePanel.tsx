@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import { formatApiError } from "../api/errors";
 import type { CalcRequest, CompareRow } from "../api/types";
 import { bestReasonText, utilizationText } from "./compareText";
-import { wagonRowLabel } from "./labels";
+import { compareWagonsById, wagonRowLabel } from "./labels";
 
 interface CompareResponse {
   cargo_summary: { positions: number; total_mass_t: number };
@@ -68,7 +68,7 @@ export const ComparePanel = memo(function ComparePanel({ req }: { req: CalcReque
                   <th scope="col">Крепёж, кг</th><th scope="col">Точки привязки</th></tr>
             </thead>
             <tbody>
-              {response.rows.slice(0, 12).map((r) => (
+              {[...response.rows].sort((a, b) => compareWagonsById(a.wagon_id, b.wagon_id)).slice(0, 12).map((r) => (
                 <tr key={r.wagon_id}
                     className={r.wagon_id === response.best ? "best" : undefined}>
                   {/* модель названием из общего словаря, а не сырым идентификатором;

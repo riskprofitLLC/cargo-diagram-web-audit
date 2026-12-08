@@ -109,22 +109,25 @@ describe("страница расчёта — клавиатурная нави�
     await user.tab();
     expect(document.activeElement).toHaveTextContent("Расчёт");
     await user.tab();
-    expect(document.activeElement).toHaveTextContent("История");
-    await user.tab();
     expect(document.activeElement).toHaveTextContent("Каталог");
     await user.tab();
-    expect(document.activeElement).toHaveTextContent("Паспортные данные");
+    expect(document.activeElement).toHaveTextContent("История");
     await user.tab();
     expect(document.activeElement).toHaveTextContent("Нормы");
     await user.tab();
     expect(document.activeElement).toHaveTextContent("Экспорт");
     await user.tab();
+    expect(document.activeElement).toHaveTextContent("Паспортные данные");
+    await user.tab();
     expect(document.activeElement).toHaveTextContent("Статус");
     await user.tab();
     expect(document.activeElement).toHaveAccessibleName(/тема/i);
     await user.tab();
-    // затем пояснение «?» у первого поля и само поле — выбор вагона
+    // затем пояснение «?» у первого поля шага 1 и само поле — поиск модели
     expect(document.activeElement).toHaveAccessibleName("пояснение");
+    await user.tab();
+    expect(document.activeElement?.tagName).toBe("INPUT");
+    // за поиском — фильтр по типу ПС и сам выбор модели
     await user.tab();
     expect(document.activeElement?.tagName).toBe("SELECT");
   });

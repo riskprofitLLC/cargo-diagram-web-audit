@@ -72,6 +72,10 @@ export function useCalc(onDone?: (p: Plan) => void): UseCalc {
   // другой комплект и на бумаге уходила бы рядом с чужим содержимым
   const clearError = useCallback(() => {
     setError(null);
+    // отказ снят — состояние перестаёт быть «отказом»: иначе панель продолжала
+    // считать расчёт отказавшим и не показывала открытый план (приёмка зоны
+    // «думпкар»: в офлане план думпкара открывается только из кэша)
+    setState((s) => (s === "error" ? "idle" : s));
   }, []);
 
   const run = useCallback((body: CalcRequest) => {

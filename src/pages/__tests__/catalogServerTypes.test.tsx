@@ -126,7 +126,8 @@ vi.mock("../../components/ModelCardPanel", () => ({ ModelCardPanel: () => <div /
 vi.mock("../../components/RecommendPanel", () => ({ RecommendPanel: () => <div /> }));
 
 function row(id: string): HTMLElement {
-  return screen.getByText(id).closest("tr") as HTMLElement;
+  // номер модели и подпись вагона совпадают у модели без названия — берём строку по первому совпадению
+  return screen.getAllByText(id)[0].closest("tr") as HTMLElement;
 }
 
 describe("Catalog — каталог сервера как источник типов и паспорта", () => {
@@ -186,10 +187,10 @@ describe("Catalog — каталог сервера как источник ти
     expect(row("13-401").textContent).toContain("13300×2770 (пол)");
   });
 
-  it("думпкар: габариты названы кузовом, а не полом — пола у думкара нет", async () => {
+  it("думпкар: габариты названы кузовом, а не полом — пола у думпкара нет", async () => {
     // приёмочная проверка зоны «думпкар»: колонка габаритов звала размеры
-    // думкара «полом», хотя характеристики той же модели и подписи плана
-    // называют их кузовом (у думкара пола нет вовсе)
+    // думпкара «полом», хотя характеристики той же модели и подписи плана
+    // называют их кузовом (у думпкара пола нет вовсе)
     const { Catalog: C } = await import("../Catalog");
     render(<C />);
     expect(row("31-673").textContent).toContain("12000×3200 (кузов)");
@@ -217,7 +218,7 @@ describe("Catalog — каталог сервера как источник ти
   it("сводка каталога называет группы по-русски, без служебных типов", async () => {
     const { Catalog: C } = await import("../Catalog");
     render(<C />);
-    const summary = document.querySelector(".catalog > p.muted")?.textContent ?? "";
+    const summary = document.querySelector(".catalog-section-models > p.muted")?.textContent ?? "";
     // платформы из каталога приходят типом open — в сводке должно быть «платформы»
     expect(summary).toContain("платформы:");
     expect(summary).not.toMatch(/\bopen:/);

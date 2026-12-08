@@ -27,7 +27,7 @@ describe("Header — навигация словами", () => {
     renderHeader();
     const nav = screen.getByRole("navigation", { name: "Разделы" });
     const names = [...nav.querySelectorAll("button")].map((b) => b.textContent?.trim());
-    expect(names).toEqual(["Расчёт", "История", "Каталог", "Паспортные данные", "Нормы", "Экспорт", "Статус"]);
+    expect(names).toEqual(["Расчёт", "Каталог", "История", "Нормы", "Экспорт", "Паспортные данные", "Статус"]);
   });
 
   it("у каждого раздела есть подсказка, что внутри", () => {
@@ -68,9 +68,9 @@ describe("Header — переходы с клавиатуры", () => {
     const { onTab } = renderHeader();
     await user.tab();
     await user.tab();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "История" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Каталог" }));
     await user.keyboard("{Enter}");
-    expect(onTab).toHaveBeenCalledWith("history");
+    expect(onTab).toHaveBeenCalledWith("catalog");
   });
 
   it("кнопки разделов — настоящие кнопки, а не ссылки-заглушки", () => {
@@ -94,10 +94,10 @@ describe("Header — доступность обхода", () => {
     }
   });
 
-  it("разделы идут в порядке расчёт → история → каталог: обход идёт по смыслу", () => {
+  it("разделы идут по ролям: оператор → эксперт → владелец, обход идёт по смыслу", () => {
     renderHeader();
     const nav = screen.getByRole("navigation", { name: "Разделы" });
     const order = [...nav.querySelectorAll("button")].map((b) => b.textContent?.trim());
-    expect(order).toEqual(["Расчёт", "История", "Каталог", "Паспортные данные", "Нормы", "Экспорт", "Статус"]);
+    expect(order).toEqual(["Расчёт", "Каталог", "История", "Нормы", "Экспорт", "Паспортные данные", "Статус"]);
   });
 });

@@ -90,7 +90,7 @@ false },
     render(<ComparePanel req={REQ} />);
     await userEvent.click(screen.getByRole("button", { name:
 /Сравнить/ }));
-    await waitFor(() => expect(screen.getByText(/Крытый вагон модели 11-217.*★/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/11-217.*★/)).toBeInTheDocument());
     expect(screen.getByText(/Позиций: 1/)).toBeInTheDocument();
     // точки привязки: есть / не размечены
     expect(screen.getByText("есть")).toBeInTheDocument();
@@ -241,7 +241,7 @@ wagons.length, wagons,
 72 }],
     } as never);
     await userEvent.selectOptions(screen.getByRole("combobox"), "container");
-    await waitFor(() => expect(screen.getByText(/Платформа модели 13-4085/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/13-4085/)).toBeInTheDocument());
   });
 });
 
@@ -318,7 +318,7 @@ describe("RecommendView — все ветви представления", () =>
   it("вагоны, крепление, альтернативы, предупреждения и погрузка", () => {
     render(<RecommendView rec={REC as never} />);
     // модель названием из паспорта («Крытый»), звёздочка рекомендации рядом
-    expect(screen.getByText(/^Крытый вагон модели 11-217 \(универсальный\) ★/)).toBeInTheDocument();
+    expect(screen.getByText(/^11-217 \(ящики, мешки, паллеты\) ★/)).toBeInTheDocument();
     // статусы выпуска: в производстве с годом, снят с производства, нет данных
     expect(screen.getByText("в производстве с 1984")).toBeInTheDocument();
     expect(screen.getByText("снят с производства")).toBeInTheDocument();
@@ -387,10 +387,10 @@ true },
 false },
     ];
     render(<CompareView rows={rows as never} best="a" />);
-    // модель вне справочника называем «модель a», а не голым идентификатором
-    expect(screen.getByText(/модель a ★/)).toBeInTheDocument();
+    // модель вне справочника называем её номером, а не голым идентификатором
+    expect(screen.getByText(/^a ★/)).toBeInTheDocument();
     // причина выбора названа числами сравнения, а не общей фразой
-    expect(screen.getByText(/модель a: вагонов нужно меньше \(1\)/)).toBeInTheDocument();
+    expect(screen.getByText(/^a: вагонов нужно меньше \(1\)/)).toBeInTheDocument();
     expect(screen.getByText(/загрузка выше \(50\.0%\)/)).toBeInTheDocument();
   });
 });

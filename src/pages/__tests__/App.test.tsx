@@ -1,6 +1,6 @@
 // Главная страница: навигация, расчёты, история и состояния результата.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import type { CalcRequest, MultiWagonResult, Plan, WagonInfo } from "../../api/types";
 import App from "../App";
@@ -75,6 +75,9 @@ const mocks = vi.hoisted(() => {
     multiCancel: vi.fn(),
     multiOnDone: null as ((result: MultiWagonResult) => void) | null,
     savePlanOffline: vi.fn(),
+    // аргументы подсказки типовой схемы: пишем последний рендер, чтобы проверять,
+    // чей вагон в ней назван — показанного плана или выбора формы
+    schemeHintProps: null as { wagonId: string; wagonType?: string; openKind?: string } | null,
     wagonFor: (id: string): WagonInfo | null | undefined =>
       id === "13-401" ? undefined : id === "unknown-model" || id === "" ? null : covered,
   };
@@ -100,7 +103,8 @@ vi.mock("../../hooks/useCalc", () => ({
       run: mocks.calcRun,
       cancel: mocks.calcCancel,
       clear: vi.fn(),
-      clearError: vi.fn(),
+      // как настоящий хук: снятие причины отказа убирает и её, и состояние отказа
+      clearError: () => { mocks.calcError = null; mocks.calcState = "idle"; },
     };
   },
 }));
@@ -116,7 +120,7 @@ vi.mock("../../hooks/useCalcMulti", () => ({
       run: mocks.multiRun,
       cancel: mocks.multiCancel,
       clear: vi.fn(),
-      clearError: vi.fn(),
+      clearError: () => { mocks.multiError = null; mocks.multiState = "idle"; },
     };
   },
 }));
@@ -160,15 +164,16 @@ vi.mock("../../components/RequestForm", () => ({
   ),
 }));
 
-vi.mock("../../components/StatusBar", () => ({
-  StatusBar: ({ plan }: { plan: Plan }) => <div data-testid="status-bar">{plan.result_status}</div>,
-}));
-
 vi.mock("../../components/Plan2D", () => ({ Plan2D: () => <div data-testid="plan-2d" /> }));
 vi.mock("../../components/SequenceTable", () => ({ SequenceTable: () => <div data-testid="sequence-table" /> }));
 vi.mock("../../components/FasteningPanel", () => ({ FasteningPanel: () => <div data-testid="fastening-panel" /> }));
 vi.mock("../../components/ComparePanel", () => ({ ComparePanel: () => <div data-testid="compare-panel" /> }));
-vi.mock("../../components/SchemeHint", () => ({ SchemeHint: () => <div data-testid="scheme-hint" /> }));
+vi.mock("../../components/SchemeHint", () => ({
+  SchemeHint: (props: { wagonId: string; wagonType?: string; openKind?: string }) => {
+    mocks.schemeHintProps = props;
+    return <div data-testid="scheme-hint" />;
+  },
+}));
 vi.mock("../../components/PlanWarnings", () => ({ PlanWarnings: () => <div data-testid="plan-warnings" /> }));
 
 vi.mock("../../scene/WagonScene", () => ({
@@ -190,6 +195,9 @@ vi.mock("../Catalog", () => ({
 }));
 
 beforeEach(() => {
+  // раздел живёт в адресе: без сброса хеша предыдущий тест оставил бы панель
+  // на своём разделе, и каждый следующий рендер начинался бы не с «Расчёта»
+  window.location.hash = "";
   mocks.calcState = "idle";
   mocks.calcError = null;
   mocks.calcElapsedS = 0;
@@ -209,6 +217,7 @@ beforeEach(() => {
   });
   mocks.multiCancel.mockClear();
   mocks.savePlanOffline.mockClear();
+  mocks.schemeHintProps = null;
   mocks.plan = {
     ...mocks.plan,
     result_status: "SUCCESS",
@@ -249,7 +258,7 @@ describe("App page", () => {
     render(<App />);
     expect(screen.getByRole("heading", { level: 2, name: "Что делает эта панель" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Рассчитать" }));
-    await waitFor(() => expect(screen.getByTestId("status-bar")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("region", { name: "Вердикт по плану" })).toBeInTheDocument());
     expect(screen.queryByRole("heading", { level: 2, name: "Что делает эта панель" })).not.toBeInTheDocument();
   });
 
@@ -270,9 +279,25 @@ describe("App page", () => {
 
     expect(mocks.calcRun).toHaveBeenCalledWith(expect.objectContaining({ wagon_id: "11-217", goal: "max_fit" }));
     expect(mocks.savePlanOffline).toHaveBeenCalledWith(mocks.plan);
-    expect(screen.getByTestId("status-bar")).toHaveTextContent("SUCCESS");
+    expect(screen.getByRole("region", { name: "Вердикт по плану" })).toHaveTextContent("План годится");
     expect(screen.getByTestId("plan-2d")).toBeInTheDocument();
     expect(await screen.findByTestId("wagon-scene")).toBeInTheDocument();
+  });
+
+  it("подсказка типовой схемы описывает вагон показанного плана, а не выбор формы", async () => {
+    // must_keep: после смены модели без пересчёта на экране остаётся прошлый план,
+    // и его подсказка схемы должна называть вагон плана, а не новый выбор формы
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Рассчитать" }));
+    await waitFor(() => expect(screen.getByTestId("scheme-hint")).toBeInTheDocument());
+    expect(mocks.schemeHintProps).toMatchObject({ wagonId: "11-217", wagonType: "covered" });
+
+    // модель в форме сменилась, пересчёта не было — план на экране прежний
+    fireEvent.click(screen.getByRole("button", { name: "Выбрать платформу" }));
+    expect(screen.getByTestId("wagon-id")).toHaveTextContent("13-401");
+
+    expect(mocks.schemeHintProps).toMatchObject({ wagonId: "11-217", wagonType: "covered" });
   });
 
   it("показывает сводку мультивагонного расчёта и неразмещённый груз", () => {
@@ -337,20 +362,31 @@ describe("App page", () => {
   it("под легендой поясняется, что означают цвет и подпись типа груза", () => {
     const { container } = render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Рассчитать" }));
-    const legend = container.querySelector(".legend");
-    // пояснение идёт сразу за легендой и говорит, что цвет = тип груза
-    const hint = legend?.nextElementSibling;
-    expect(hint?.textContent).toContain("Цвет квадрата соответствует типу груза");
-    expect(hint?.textContent).toContain("название типа написано рядом");
+    // абзац-инструкция убран из тела вида: пояснение живёт в подсказке карточки
+    const body = container.querySelector(".view-card.scene .body");
+    expect(body?.textContent).not.toContain("Цвет квадрата соответствует типу груза");
+    expect(screen.getByText(/Цвет квадрата соответствует типу груза/)).toBeInTheDocument();
+    expect(screen.getByText(/название типа написано рядом/)).toBeInTheDocument();
   });
 
   it("размеры в шапке 3D расшифровываются пояснением о миллиметрах", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Рассчитать" }));
 
-    const hints = screen.getAllByRole("button", { name: "пояснение" });
-    const units = hints.find((h) => h.parentElement?.textContent?.includes("миллиметр"));
-    expect(units).toBeDefined();
+    // подсказка вида названа своим именем, а не общим «пояснение»
+    const units = screen.getByRole("button", { name: "пояснение к 3D-виду" });
+    expect(units.parentElement?.textContent).toContain("миллиметр");
+  });
+
+  it("гид по чтению плана сверху прикреплён к карточке «План сверху»", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Рассчитать" }));
+
+    // связь «пояснение ↔ карточка» такая же, как у 3D-виду: подсказка вида
+    // лежит в шапке своей карточки, а не висит где попало
+    const card = screen.getByRole("heading", { name: "План сверху" }).closest("section.view-card");
+    const hint = within(card as HTMLElement).getByRole("button", { name: "пояснение к плану сверху" });
+    expect(hint.parentElement?.textContent).toContain("Каждый прямоугольник — одно место груза");
   });
 
   it("неизвестный вид схемы объясняется словами, а не сырым кодом", () => {
@@ -363,8 +399,8 @@ describe("App page", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Рассчитать" }));
 
-    expect(screen.getByText(/Нужны дополнительные данные:/).textContent)
-      .toContain("неизвестный вид схемы");
+    expect(screen.getByRole("region", { name: "Вердикт по плану" }))
+      .toHaveTextContent("неизвестный вид схемы");
   });
 
   it("открывает сохранённый план из истории и возвращается к расчёту", () => {
@@ -373,7 +409,7 @@ describe("App page", () => {
     fireEvent.click(screen.getByRole("button", { name: "История" }));
     fireEvent.click(screen.getByRole("button", { name: "Открыть сохранённый план" }));
 
-    expect(screen.getByTestId("status-bar")).toHaveTextContent("SUCCESS");
+    expect(screen.getByRole("region", { name: "Вердикт по плану" })).toHaveTextContent("План годится");
     expect(screen.getByTestId("request-form")).toBeInTheDocument();
   });
 
@@ -404,14 +440,31 @@ describe("App page", () => {
     expect(alert).toHaveTextContent("превышает грузоподъёмность");
   });
 
-  it("показывает ошибку расчёта вместе с готовым планом", () => {
+  it("открытый из истории план виден, даже если расчёт до этого отказал", () => {
+    // приёмка зоны «думпкар», четвёртый круг: в офлане думпкар не выбрать из
+    // справочника (его нет в сиде) — план думпкара открывается только из кэша.
+    // Но состояние отказа расчёта глушило показанный план: после «Сервер
+    // недоступен» пользователь жал «Открыть» и видел первый экран вместо плана
+    mocks.calcState = "error";
+    mocks.calcError = "Сервер недоступен — проверьте связь и повторите запрос";
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "История" }));
+    fireEvent.click(screen.getByRole("button", { name: "Открыть сохранённый план" }));
+    // состояние отказа снято — повторный рендер показывает план без ошибки
+    fireEvent.click(screen.getByRole("button", { name: "Расчёт" }));
+    expect(screen.getByRole("region", { name: "Вердикт по плану" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("отказ расчёта называет причину и не показывает прошлый план", () => {
+    // прошлый план под шапкой отказа вводил бы в заблуждение — его место не тут;
+    // явное «открыть план из истории» отказ снимает (тест выше)
+    mocks.calcState = "error";
     mocks.calcError = "Предупреждение после расчёта";
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "История" }));
-    fireEvent.click(screen.getByRole("button", { name: "Открыть сохранённый план" }));
-
     expect(screen.getByRole("alert")).toHaveTextContent("Предупреждение после расчёта");
+    expect(screen.queryByRole("region", { name: "Вердикт по плану" })).not.toBeInTheDocument();
   });
 
   it("сообщает о недостающих данных по нормативному гейту", () => {
@@ -424,8 +477,9 @@ describe("App page", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Рассчитать" }));
 
-    // сырой код вида схемы не показываем — читаемая подпись
-    expect(screen.getByRole("status")).toHaveTextContent("Нужны дополнительные данные: нетиповая схема");
+    // сырой код вида схемы не показываем — причина названа словом в вердикте
+    expect(screen.getByRole("region", { name: "Вердикт по плану" }))
+      .toHaveTextContent("нетиповая схема");
     expect(screen.queryByText(/NON_TYPICAL/)).not.toBeInTheDocument();
   });
 

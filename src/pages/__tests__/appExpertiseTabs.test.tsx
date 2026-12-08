@@ -86,7 +86,6 @@ vi.mock("../../components/RequestForm", () => ({
     </div>
   ),
 }));
-vi.mock("../../components/StatusBar", () => ({ StatusBar: () => <div data-testid="status-bar" /> }));
 vi.mock("../../components/Plan2D", () => ({ Plan2D: () => <div data-testid="plan-2d" /> }));
 vi.mock("../../components/SequenceTable", () => ({ SequenceTable: () => <div data-testid="sequence-table" /> }));
 vi.mock("../../components/FasteningPanel", () => ({ FasteningPanel: () => <div data-testid="fastening-panel" /> }));
@@ -118,7 +117,7 @@ describe("App — вкладки экспертизы §11", () => {
     render(<App />);
     // рассчитываем план, чтобы он появился в состоянии страницы
     fireEvent.click(screen.getByRole("button", { name: "Рассчитать" }));
-    expect(screen.getByTestId("status-bar")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Вердикт по плану" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Нормы" }));
     expect(screen.getByTestId("norms-page")).toBeInTheDocument();

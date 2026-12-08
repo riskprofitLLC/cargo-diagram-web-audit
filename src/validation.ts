@@ -2,7 +2,7 @@
 // нулевые размеры, пустой и дублирующийся type_id ломали цвета/легенду.
 import { WAGON_LIST } from "./api/client";
 import type { CalcRequest, CatalogWagon, WagonInfo } from "./api/types";
-import { cargoCategoryLabel } from "./components/labels";
+import { cargoCategoryLabel, wagonModelLabel } from "./components/labels";
 
 export interface FieldError { item?: number; field?: string; message: string }
 
@@ -109,7 +109,7 @@ export function validateAgainstFleet(req: CalcRequest, fleet: FleetWagon[]): str
   req.items.forEach((it, i) => {
     // недозаполненную карточку не судим: о ней говорят поля валидации
     if (![it.length, it.width, it.height].every((v) => Number.isFinite(v) && v > 0)) return;
-    // объёмный груз (налив/насыпь/думкар) сервер не размещает местами, а сверяет
+    // объёмный груз (налив/насыпь/думпкар) сервер не размещает местами, а сверяет
     // ОБЪЁМ комплекта с объёмом котла/бункеров — геометрическая проверка кузова к
     // нему неприменима и обещала отказ там, где сервер считает по объёму
     const volumetric = it.category === "liquid" || it.category === "bulk" || it.category === "dumpcar";
@@ -161,7 +161,7 @@ export function validateWarnings(req: CalcRequest, wagon?: WagonInfo): string[] 
     req.items.some((it) => it.category === "liquid")
   ) {
     out.push(
-      `Объём котла модели ${wagon.name ?? wagon.wagon_id} не опубликован — ` +
+      `Объём котла модели ${wagonModelLabel(wagon.wagon_id, wagon.name, wagon.type, wagon.open_kind)} не опубликован — ` +
         "сервер не сможет рассчитать налив и откажет: выберите модель цистерны с опубликованным объёмом",
     );
   }
@@ -212,6 +212,14 @@ export function validateRequest(
   const errs: FieldError[] = [];
   const totalMassKg = req.items.reduce((s, it) => s + (Number.isFinite(it.mass) ? it.mass : 0) * (Number.isFinite(it.quantity) ? it.quantity : 0), 0);
   if (req.items.length === 0) errs.push({ message: "В запросе нет ни одного груза — добавьте груз из справочника или кнопкой «+ груз»" });
+  // пределы входа сервера (app/limits.py): больше типов или мест — отказ 422 до расчёта
+  if (req.items.length > 50) {
+    errs.push({ message: `Слишком много типов груза: ${req.items.length} > 50 — объедините позиции или разбейте на несколько расчётов` });
+  }
+  const totalQty = req.items.reduce((s, it) => s + (Number.isFinite(it.quantity) ? it.quantity : 0), 0);
+  if (totalQty > 10000) {
+    errs.push({ message: `Слишком много мест: ${totalQty} > 10000 — уменьшите количество или разбейте на несколько расчётов` });
+  }
   // контракт сервера: time_limit_s — целое 1..600 (models.py)
   if (!Number.isInteger(req.time_limit_s) || req.time_limit_s < 1 || req.time_limit_s > 600) {
     errs.push({ field: "time_limit_s", message: "время на расчёт должно быть целым числом от 1 до 600 секунд" });
@@ -223,6 +231,9 @@ export function validateRequest(
     (!Number.isInteger(req.wagon_build_year) || req.wagon_build_year < 1900 || req.wagon_build_year > 2100)
   ) {
     errs.push({ field: "wagon_build_year", message: "год постройки должен быть целым числом от 1900 до 2100" });
+  } else if (req.wagon_build_year !== undefined && req.wagon_build_year > new Date().getFullYear()) {
+    // сервер отвергает год из будущего (app/limits.py) — называем это до отправки
+    errs.push({ field: "wagon_build_year", message: `год постройки ${req.wagon_build_year} из будущего — укажите фактический год постройки вагона` });
   }
   // контракт сервера: seed — целое (CalcRequest.seed); дробное значение поля
   // «повторяемость» сервер отвечает 422, панель называет поле до отправки
@@ -278,11 +289,6 @@ export function validateRequest(
           : !Number.isFinite(v) || v <= 0;
       if (bad) errs.push({ item: i, field: f, message: msg });
     }
-    // наливные/насыпные грузы (liquid, bulk, dumpcar): контракт сервера требует
-    // габариты и массу больше нуля у КАЖДОГО места — молчаливый пропуск уводил
-    // заявку в 422; проверка «влезает в кузов» к ним не применяется, предел
-    // считает сервер по объёму котла цистерны или бункеров хоппера
-    const volumetric = it.category === "liquid" || it.category === "bulk" || it.category === "dumpcar";
     // новые обязательные поля v2 (контракт сервера)
     if (!it.kind) errs.push({ item: i, field: "kind", message: "Укажите форму груза" });
     if (!it.category) errs.push({ item: i, field: "category", message: "Укажите категорию груза" });
@@ -305,21 +311,35 @@ export function validateRequest(
       errs.push({ item: i, field: "metal_form", message: "Для металлопродукции укажите форму: связка/штабель или пачка листов" });
     }
     // груз должен помещаться в вагон хотя бы в одной ориентации
-    // у открытого ПС (платформы) высоты кузова нет — проверяем только габариты пола;
-    // объёмные грузы без габаритов (налив/насыпь) здесь не судим
-    if (volumetric) return;
+    // у открытого ПС (платформы) высоты кузова нет — проверяем только габариты пола.
+    // Объёмные категории тут тоже судим: сервер отвечает на место крупнее кузова
+    // отказом 422 для любой из них — цистерны, хоппера и думпкара (приёмка зоны
+    // «думпкар»: панель молча отправляла заявку, которую сервер отвергнет)
     const wH = wagon.inner.height ?? Number.POSITIVE_INFINITY;
     const dims = [it.length, it.width, it.height];
+    // предел длины для длинномера на сцепе платформ — вся связка (n кузовов
+    // плюс зазоры): глава 10 перевозит такой груз на связке, и границы
+    // размещения сервер считает по ней. Для остальных грузов и для крытого
+    // вагона предел остается кузов одного вагона
+    const wagons = Math.max(1, Math.min(COUPLING_LIMITS.wagons.max,
+      Math.floor(req.coupling?.wagons ?? 1)));
+    const gap = Math.max(0, Math.floor(req.coupling?.inter_wagon_gap_mm ?? 0));
+    const coupledLong = it.kind === "long" && wagons >  1 && wagon.type === "open";
+    const maxL = coupledLong
+      ? wagon.inner.length * wagons + gap * (wagons -  1)
+      : wagon.inner.length;
+    // повороты — только те, что знает ядро сервера (CORE_ORIENTATIONS: xyz и
+    // yxz): длина и ширина меняются местами, высота места остаётся высотой.
+    // Прежние шесть перестановок пропускали груз «на ребро» — у открытого ПС
+    // высота не ограничена кузовом, и панель считала годным место с любой
+    // высокой стороной. Сервер такое место отвергает 422 («крупнее кузова»):
+    // приёмка зоны «думпкар», пятый круг
     const fits = [
       [it.length, it.width, it.height],
       [it.width, it.length, it.height],
-      [it.length, it.height, it.width],
-      [it.height, it.length, it.width],
-      [it.width, it.height, it.length],
-      [it.height, it.width, it.length],
-    ].some(([l, w, h]) => l <= wagon.inner.length && w <= wagon.inner.width && h <= wH);
+    ].some(([l, w, h]) => l <= maxL && w <= wagon.inner.width && h <= wH);
     if (Number.isFinite(it.length) && Number.isFinite(it.width) && Number.isFinite(it.height) && !fits) {
-      errs.push({ item: i, field: "length", message: `Место ${dims.join("×")} мм не влезает в вагон ни при каком повороте (кузов ${wagon.inner.length}×${wagon.inner.width} мм) — уменьшите габариты или выберите модель вагона побольше` });
+      errs.push({ item: i, field: "length", message: `Место ${dims.join("×")} мм не влезает в вагон ни при каком повороте (кузов ${maxL}×${wagon.inner.width} мм) — уменьшите габариты или выберите модель вагона побольше` });
     }
   });
   const trimmed = req.items.map((it) => it.type_id.trim());

@@ -2,7 +2,7 @@
 // типобезопасное обновление полей (аудит, пункт 12 — убран `as never`),
 // inline-ошибки валидации под полями, max_load_on_top: null показываем пустым полем.
 import type { CargoItem } from "../api/types";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { itemName, type FieldError } from "../validation";
 import { CORE_ORIENTATIONS, ORIENTATION_LABEL } from "./reasons";
 import { CARGO_CATEGORIES } from "../api/cargo";
@@ -20,7 +20,7 @@ interface Props {
   /** копия карточки в конец комплекта: те же размеры, масса и количество;
    *  имя отличается — два места с одним названием валидация зовёт дублем */
   onCopy?: () => void;
-  /** показать выбор категории вручную: у цистерны/хоппера/думкара форма груза
+  /** показать выбор категории вручную: у цистерны/хоппера/думпкара форма груза
    *  не определяет категорию — наливные и насыпные грузы мест не имеют */
   categoryEditable?: boolean;
   /** категории, которые вагон принимает по каталогу сервера: варианты списка
@@ -43,6 +43,9 @@ export function CargoItemCard({
   // имя груза для экранного читателя: пресетный идентификатор («box-600x400x400»)
   // ему ничего не говорит — как и в сообщениях валидации, зовём место номером
   const cargoName = itemName(item.type_id, index);
+  // свёрнутая строка списка раскрыта по умолчанию: inline-ошибки валидации должны
+  // быть видны сразу, иначе заблокированная кнопка не объясняется
+  const [open, setOpen] = useState(true);
   const fieldErr = (field: string) => errors.find((e) => e.item === index && e.field === field)?.message;
   const errId = (field: string) => `err-${index}-${field}`;
   // пояснение к выбранной категории: что она значит и когда применяется
@@ -71,6 +74,24 @@ export function CargoItemCard({
   return (
     <div className="item-card">
       <div className="item-head">
+        {/* свёрнутая строка списка: название, габариты, количество и масса типа */}
+        <div className="item-summary">
+          <span className="item-summary-name">{cargoName}</span>
+          <span className="item-summary-dims">
+            {item.length} × {item.width} × {item.height} мм · {item.quantity} шт · {item.mass} кг
+          </span>
+        </div>
+        <button
+          type="button"
+          className="item-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          title={open
+            ? `свернуть позицию «${cargoName}» — список позиций станет компактнее`
+            : `раскрыть позицию «${cargoName}» для правки`}
+        >
+          {open ? "Свернуть" : "Изменить"}
+        </button>
         <label className="subfield grow" htmlFor={`cargo-${index}-type_id`}>
           <span className="sub-label">
             Название{" "}
@@ -112,6 +133,8 @@ export function CargoItemCard({
         </p>
       )}
 
+      {/* правка позиции: свёрнутая строка выше остаётся видимой */}
+      <div className={open ? "item-body" : "item-body collapsed"}>
       <div className="num-grid">
         <>
 
@@ -349,17 +372,11 @@ export function CargoItemCard({
             <option value="long">длинномер (везём на сцепе вагонов)</option>
             <option value="sleeper">шпалы</option>
             {/* v369: насыпь — форма контракта (норма объёма кузова по плотности) */}
-            <option value="bulk">насыпной груз (хоппер, думкар)</option>
+            <option value="bulk">насыпной груз (хоппер, думпкар)</option>
             {/* налив остаётся категорией (liquid) — формы у него нет; насыпь снова форма контракта (v369) */}
           </select>
         </label>
         )}
-        {/* как правильно указать форму груза: от неё зависят правила и крепление */}
-        <p className="hint">
-          Форма груза выбирает правила погрузки и крепления (главы ТУ ЦМ-943): ящик — общие правила, контейнер —
-          глава 9, лесоматериалы — глава 2, металлопродукция — глава 3. Укажите форму так, как груз едет в вагоне: от
-          неё зависит расчёт размещения и подбор средств крепления.
-        </p>
         {/* v369: плотность насыпного груза — по ней норма считает массу от объёма
             кузова (norms/bulk.py); без плотности норма не применяется вовсе */}
         {item.kind === "bulk" && (
@@ -400,7 +417,7 @@ export function CargoItemCard({
                 onChange={(e) => onChange("profile_mm", e.target.value === "" ? undefined : Number(e.target.value))} />
             </label>
             <label htmlFor={`cargo-${index}-thickness_mm`}
-              title="толщина листа или плиты, мм — от неё зависит needность подкладок под пачку (глава  3, пункт  4.1.3)">
+              title="толщина листа или плиты, мм — от неё зависит необходимость подкладок под пачку (глава  3, пункт  4.1.3)">
               толщина листа, мм
               <input id={`cargo-${index}-thickness_mm`} type="number" min={0} step={0.1} value={item.thickness_mm ?? ""}
                 onChange={(e) => onChange("thickness_mm", e.target.value === "" ? null : Number(e.target.value))} />
@@ -573,6 +590,7 @@ export function CargoItemCard({
                    onChange={(e) => onChange("cap_height_mm", e.target.value === "" ? null : Number(e.target.value))} />
           </label>
         </details>
+      </div>
       </div>
     </div>
   );

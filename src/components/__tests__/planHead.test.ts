@@ -1,6 +1,6 @@
-// Слово о габаритах в подписях видов: у цистерны котло, у хоппера и думкара кузов.
+// Слово о габаритах в подписях видов: у цистерны котло, у хоппера и думпкара кузов.
 import { describe, it, expect } from "vitest";
-import { floorNoun, hintWithSizeNoun, hintWithoutZeroBoard, sizeNoun, supportPrepositional } from "../planHead";
+import { floorNoun, hintWithSizeNoun, hintWithoutZeroBoard, sizeNoun, supportPrepositional, unitsHint } from "../planHead";
 
 describe("sizeNoun — слово о габаритах по устройству вагона", () => {
   it("цистерна — котёл: пола в ней нет", () => {
@@ -56,6 +56,27 @@ describe("supportPrepositional — слово об опоре в предлож�
     expect(supportPrepositional("covered")).toBe("полу");
     expect(supportPrepositional("open", "platform")).toBe("полу");
     expect(supportPrepositional()).toBe("полу");
+  });
+});
+
+describe("unitsHint — пояснение единиц с словом о габаритах", () => {
+  it("у цистерны полезные длина и ширина принадлежат котлу, не полу", () => {
+    // подпись вида называет «котёл 11200×3200 мм», а пояснение единиц тут же
+    // звало их полом — два блока одного экрана спорили о части вагона
+    const hint = unitsHint("tank");
+    expect(hint).toContain("котёл — полезные длина и ширина");
+    expect(hint).not.toContain("пол —");
+    expect(hint).toContain("миллиметрах");
+    expect(hint).toContain("База");
+  });
+
+  it("хоппер и думпкар — кузов, крытый и открытый ПС — пол", () => {
+    expect(unitsHint("hopper")).toContain("кузов — полезные");
+    expect(unitsHint("open", "dumpcar")).toContain("кузов — полезные");
+    expect(unitsHint("covered")).toContain("пол — полезные");
+    expect(unitsHint("open", "platform")).toContain("пол — полезные");
+    // неизвестный тип ничего не утверждает
+    expect(unitsHint()).toContain("пол — полезные");
   });
 });
 

@@ -114,7 +114,7 @@ describe("RecommendItemPanel: промышленный ПС", () => {
       ...RECOMMEND_RESPONSE,
       wagons: [
         RECOMMEND_RESPONSE.wagons[0],
-        { ...RECOMMEND_RESPONSE.wagons[1], wagon_id: "999-999", name: "Открытая платформа", industrial: true },
+        { ...RECOMMEND_RESPONSE.wagons[1], wagon_id: "999-999", name: "Открытая платформа для техники модели 999-999", industrial: true },
       ],
     });
     render(<RecommendItemPanel />);
@@ -123,7 +123,7 @@ describe("RecommendItemPanel: промышленный ПС", () => {
       screen.getByRole("button", { name: /порекомендовать/i }).click();
     });
     await waitFor(() => expect(screen.getByText(/Допустимых моделей/)).toBeInTheDocument());
-    const item = screen.getByText(/Открытая платформа/).closest("li");
+    const item = screen.getByText(/999-999 \(техника\)/).closest("li");
     expect(item?.textContent).toMatch(/промышленный ПС/);
   });
 });
@@ -208,7 +208,7 @@ describe("RecommendItemPanel", () => {
     await waitFor(() => expect(screen.getByText(/Рекомендованный вагон/)).toBeInTheDocument());
     const wagonText = screen.getByText(/Рекомендованный вагон/);
     // модель названа человеческим названием, точный идентификатор — в подсказке
-    expect(wagonText).toHaveTextContent("Крытый вагон");
+    expect(wagonText).toHaveTextContent("11-217 (ящики, мешки, паллеты)");
     expect(screen.getByTitle("11-217")).toBeInTheDocument();
     expect(screen.getByText(/снятые с производства/)).toBeInTheDocument();
     // статус выпуска не сливается с процентом загрузки: «12.5%,в производстве»
@@ -291,7 +291,7 @@ describe("RecommendItemPanel", () => {
     await waitFor(() => expect(screen.getByText(/Рекомендованный вагон/)).toBeInTheDocument());
     // причина — из таблицы допустимых моделей, без общих фраз
     expect(
-      screen.getByText(/Рекомендуем Крытый вагон модели 11-217 \(универсальный\): .*загрузка выше \(25\.0%\)/),
+      screen.getByText(/Рекомендуем 11-217 \(ящики, мешки, паллеты\): .*загрузка выше \(25\.0%\)/),
     ).toBeInTheDocument();
   });
 

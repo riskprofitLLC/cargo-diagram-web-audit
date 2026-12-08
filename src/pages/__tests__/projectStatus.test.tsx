@@ -112,20 +112,29 @@ describe("ProjectStatus", () => {
     // открытый парк раскрыт по родам — «open: 206» не отвечало, что в нём
     expect(screen.getByText(/Всего моделей:/)).toHaveTextContent("платформы: 87");
     expect(screen.getByText(/Всего моделей:/)).toHaveTextContent("полувагоны: 94");
-    expect(screen.getByText(/Всего моделей:/)).toHaveTextContent("думкары: 25");
+    expect(screen.getByText(/Всего моделей:/)).toHaveTextContent("думпкары: 25");
     expect(screen.getByText(/Всего моделей:/)).toHaveTextContent("607/694");
     expect(screen.getByText(/Всего моделей:/)).toHaveTextContent("626");
-    // расхождения редакций
+    // расхождения редакций: документ назван словами, имя файла — только в подсказке
     expect(screen.getByText(/расхождений нет|есть расхождения/)).toHaveTextContent("расхождений нет");
     expect(screen.getByText(/дата прогона: 2026-11-28/)).toBeInTheDocument();
-    expect(screen.getByText(/РАСХОЖДЕНИЕ — реестр первоисточников/)).toBeInTheDocument();
-    // остаток меток
+    const revRow = screen.getByText("Реестр первоисточников по открытому подвижном составе и контейнерам").closest("tr");
+    expect(revRow).toHaveTextContent("РАСХОЖДЕНИЕ");
+    expect(revRow).toHaveTextContent("реестр первоисточников волны v2");
+    // действующие редакции — тоже названиями документов, не именами файлов
+    expect(document.body.textContent).toContain("ТУ ЦМ-943 — правила размещения и крепления грузов");
+    // имя файла данных остаётся только в подсказке строки, в тексте его нет
+    expect(document.body.textContent).not.toContain("tu_cm943.json");
+    // остаток меток: поля названы словами словаря панели «Паспортные данные»
     expect(screen.getByText(/Осталось меток:/)).toHaveTextContent("648");
-    expect(screen.getByText(/Осталось меток:/)).toHaveTextContent("tare_ct_mm: 300");
+    expect(screen.getByText(/Осталось меток:/)).toHaveTextContent("высота центра тяжести тары: 300");
+    expect(screen.queryByText(/tare_ct_mm/)).not.toBeInTheDocument();
     // последний прогон гейтов — по первому (последнему) плану аудита
     expect(screen.getByText("p-9")).toBeInTheDocument();
     expect(screen.getByText(/10 ноября 2026, 12:00 UTC/)).toBeInTheDocument();
-    expect(screen.getByText(/Гейт 1 \(размещение\): пройдена/)).toBeInTheDocument();
+    // гейты — строками таблицы: проверка названа, результат словами
+    const gateRow = screen.getByText("Гейт 1 — размещение и опора груза").closest("tr");
+    expect(gateRow).toHaveTextContent("пройдена");
   });
 
   it("новый род парка или статус выпуска сервера — сырой код, а не пусто", () => {

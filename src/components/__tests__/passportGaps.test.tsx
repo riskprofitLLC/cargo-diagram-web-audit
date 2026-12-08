@@ -38,6 +38,27 @@ describe("PassportGapsPanel (v159)", () => {
     renderPanel();
     expect(await screen.findByText(/остаток пуст/)).toBeInTheDocument();
   });
+  it("пробел по объёму котла назван словом, а не кодом поля", async () => {
+    // приёмка зоны «цистерна»: модели без опубликованного объёма котла — в
+    // фильтре и в строках остатка поле выходило сырым «tank_volume_m3»
+    vi.mocked(api.passportGaps).mockResolvedValue({
+      total:  1,
+      by_field: { tank_volume_m3:  1 },
+      filtered: false,
+      gaps: [
+        { model: "13-1163", fields: ["tank_volume_m3"], requirement: "паспорт ПС", searched: "wiki.nashtransport.ru", task: "1.4" },
+      ],
+    });
+    renderPanel();
+    expect(await screen.findByText(/Всего моделей в остатке: 1/)).toBeInTheDocument();
+    // слово в агрегации, в фильтре и в строке — сырого кода нет нигде
+    expect(screen.getByText(/объём котла — 1/)).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "объём котла" })).toBeInTheDocument();
+    const row = screen.getByText("13-1163").closest("tr");
+    expect(row?.textContent).toContain("объём котла");
+    expect(screen.queryByText(/tank_volume_m3/)).not.toBeInTheDocument();
+  });
+
   it("v137: фильтры по полю и модели уходят в запрос api.passportGaps", async () => {
     // ветки onChange фильтров (строки 41-42, 57-58, 65, 90 панели)
     vi.mocked(api.passportGaps).mockResolvedValue(DATA);

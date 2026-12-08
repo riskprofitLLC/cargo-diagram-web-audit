@@ -47,6 +47,10 @@
      тела нет, и процентная высота схлопывает чертёж в половину листа при
      длинной последовательности. На бумаге высота — по пропорции viewBox */
   .plan2d { height: auto; }
+  /* вкладки подробностей на бумаге раскрываются все: последовательность,
+     ведомость и типовая схема идут на лист, как прежде ряд панелей.
+     Сравнение вагонов остаётся скрытым — его прячет правило .panel.compare */
+  .result-tabpanel { display: block; }
   /* служебные элементы на бумаге не нужны; кнопка-пояснение «?» работает только на экране */
   .app-header,
   aside.sidebar,
@@ -177,7 +181,7 @@
   .panel.seq table.data td:nth-child(4)::before { content: " · поперёк вагона "; }
   .panel.seq table.data td:nth-child(5)::before { content: " · высота от пола "; }
   /* опора называется так же, как колонка на экране: у цистерны дно котла, у
-     хоппера и думкара дно кузова — данные несёт сама таблица (data-floor) */
+     хоппера и думпкара дно кузова — данные несёт сама таблица (data-floor) */
   .panel.seq table.data[data-floor="дна котла"] td:nth-child(5)::before { content: " · высота от дна котла "; }
   .panel.seq table.data[data-floor="дна кузова"] td:nth-child(5)::before { content: " · высота от дна кузова "; }
   .panel.seq table.data td:nth-child(3)::after,
@@ -350,4 +354,27 @@ display: none !important;
 @media print {
   .panel.compare-summary tbody { break-inside: avoid; }
   .panel.compare-summary .group-head { break-after: avoid; }
+}
+
+/* Вердикт на бумаге — одной строкой: статус словами и главная причина рядом,
+   кнопка следующего шага и цветная точка на листе не нужны (кнопку и так скрывает
+   правило .btn, а смысл несёт подпись словами). */
+@media print {
+  .verdict {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--sp-1) var(--sp-2);
+    margin: 0 0 2mm;
+    padding: var(--sp-1) var(--sp-2);
+    border-left-width: 3px;
+    break-inside: avoid;
+  }
+  /* статус и причина — одна строка: заголовок перестаёт быть отдельным блоком */
+  .verdict-title { font-size: 13px; }
+  .verdict-title .mark { display: none; }
+  .verdict-reason { margin: 0; font-size: 11px; }
+  /* что сделать — списком сразу под причиной, кнопка шага на листе не нужна */
+  .verdict-actions { margin: 0; padding-left: 16px; font-size: 11px; }
+  .verdict-next { display: none; }
 }

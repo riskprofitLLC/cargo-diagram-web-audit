@@ -269,8 +269,8 @@ describe("MultiSummary — не поместившийся груз с прич�
   it("строка сводки называет модель вагона, а не только его номер (v85)", () => {
     render(<MultiSummary multi={MIXED_MULTI as unknown as MultiWagonResult} />);
     // модель из справочника — полным названием, вне справочника — «модель NNN»
-    expect(screen.getByText(/Крытый вагон модели 11-217/)).toBeInTheDocument();
-    expect(screen.getByText(/Полувагон модели 12-132/)).toBeInTheDocument();
+    expect(screen.getByText(/11-217/)).toBeInTheDocument();
+    expect(screen.getByText(/12-132/)).toBeInTheDocument();
     // точный идентификатор и порядок вагона остаются в подсказке строки
     const first = screen.getAllByTitle(/вагон \d комплекта; модель:/)[0];
     expect(first).toHaveAttribute("title", "вагон 1 комплекта; модель: 11-217");

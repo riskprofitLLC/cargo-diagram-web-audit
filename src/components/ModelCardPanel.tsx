@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import { formatApiError } from "../api/errors";
 import { normRefText, productionStatusLabel, wagonModelLabel } from "./labels";
+import { Button, DataTable, EmptyState, Panel } from "./ui";
+import type { Column } from "./ui";
 
 interface ModelCard {
   wagon_id: string;
@@ -41,22 +43,18 @@ export function ModelCardPanel({ wagonId }: { wagonId: string }) {
 
   if (error) {
     return (
-      <section className="panel model-card">
-        <div className="head"><h2>Карточка модели</h2></div>
-        <div className="body pad">
-          <p className="muted" role="alert">Карточка модели не загрузилась: {error}</p>
-          {/* кнопка повторяет стиль дизайн-системы: без класса выходит браузерной */}
-          <button type="button" className="btn sm" onClick={load}>Повторить</button>
-        </div>
-      </section>
+      <Panel title="Карточка модели">
+        <p className="muted" role="alert">Карточка модели не загрузилась: {error}</p>
+        {/* кнопка повтора — вариант дизайн-системы, а не браузерная по умолчанию */}
+        <Button size="sm" onClick={load}>Повторить</Button>
+      </Panel>
     );
   }
   if (!card) {
     return (
-      <section className="panel model-card">
-        <div className="head"><h2>Карточка модели</h2></div>
-        <div className="body pad"><p className="muted">Загружаем карточку модели…</p></div>
-      </section>
+      <Panel title="Карточка модели">
+        <EmptyState title="Загружаем карточку модели…" />
+      </Panel>
     );
   }
 
@@ -67,63 +65,72 @@ export function ModelCardPanel({ wagonId }: { wagonId: string }) {
     | undefined;
   const est = card.withdrawal_estimate;
 
+  // строки паспорта описываем данными: единая таблица оболочки вместо своей
+  // разметки; неопубликованное поле строкой не рисуется, а не печатает «null»
+  // неопубликованное значение — пустая ячейка, а не слово «undefined» или ноль
+  const val = (v: unknown): string => (v == null ? "" : String(v));
+  const rows: { label: string; value: string; title?: string }[] = [
+    { label: "Грузоподъёмность, т", value: val(m.payload_t), title: "максимальная масса груза" },
+    { label: "Масса тары, т", value: val(m.tare_t), title: "масса порожнего вагона" },
+    {
+      label: "Кузов, мм",
+      value: inner ? [inner.length, inner.width, inner.height].filter(Boolean).join("×") : "—",
+      title: "внутренние размеры кузова",
+    },
+    { label: "Срок службы, лет", value: val(m.service_life_years) },
+  ];
+  // оси и осевая нагрузка — из живого паспорта модели; если не опубликованы,
+  // строка не рисуется, а не печатает «null»
+  if (m.axles) rows.push({ label: "Оси", value: val(m.axles), title: "число осей по паспорту" });
+  if (m.axle_load_t) {
+    rows.push({ label: "Осевая нагрузка, тс", value: val(m.axle_load_t), title: "допускаемая нагрузка на ось" });
+  }
+  if (m.floor_height_urg) {
+    rows.push({
+      label: "Высота пола над УГР, мм",
+      value: val(m.floor_height_urg),
+      title: "высота пола над уровнем головок рельсов",
+    });
+  }
+  // объём кузова: у хоппера — бункеры (hopper_volume_m3), у думпкара и остальных
+  // моделей — паспортный body_volume_m3; одно значение на модель, поэтому вторая
+  // строка только когда первой нет
+  if (m.hopper_volume_m3 ?? m.body_volume_m3) {
+    rows.push({ label: "Объём кузова, м³", value: val(m.hopper_volume_m3 ?? m.body_volume_m3) });
+  }
+  // у цистерны объём принадлежит котлу, а не кузову: сервер его передаёт,
+  // но карточка молчала — особенность типа не была видна
+  if (m.tank_volume_m3) rows.push({ label: "Объём котла, м³", value: val(m.tank_volume_m3) });
+
+  const columns = [
+    { key:"param", header:"Параметр", cell:(r) => <span title={r.title}>{r.label}</span> },
+    { key:"value", header:"Значение", cell:(r) => r.value },
+  ] satisfies Column<{ label: string; value: string; title?: string }>[];
+
   return (
-    <section className="panel model-card">
-      <div className="head">
-        {/* название модели из паспорта, а не голый идентификатор; точный код — в подсказке */}
-        <h2 title={card.wagon_id}>{wagonModelLabel(card.wagon_id, m.name as string | undefined)}</h2>
-        {/* статус с годом начала выпуска — тем же словом, что в рекомендации и
-            сравнении: модель отвечает production_since, карточка его молча теряла */}
+    <Panel
+      // название модели из паспорта, а не голый идентификатор; точный код — в подсказке
+      title={wagonModelLabel(
+        card.wagon_id,
+        m.name as string | undefined,
+        m.type as string | undefined,
+        m.open_kind as string | undefined,
+      )}
+      actions={
+        // статус с годом начала выпуска — тем же словом, что в рекомендации и
+        // сравнении: модель отвечает production_since, карточка его молча теряла
         <span className="muted"
+          // точный код статуса — в подсказке строки для сверки с сервером;
+          // поля нет вовсе — подсказки нет это пробел данных а не код
           title={typeof m.production_status === "string" ? `статус выпуска в данных модели: ${m.production_status}` : undefined}>
           {productionStatusLabel(m.production_status as string | undefined, m.production_since as number | undefined)}
         </span>
-      </div>
-      <div className="body pad">
-        <table className="catalog-table">
-          <thead>
-            <tr><th scope="col">Параметр</th><th scope="col">Значение</th></tr>
-          </thead>
-          <tbody>
-            <tr><td title="максимальная масса груза">Грузоподъёмность, т</td><td>{m.payload_t as number}</td></tr>
-            <tr><td title="масса порожнего вагона">Масса тары, т</td><td>{m.tare_t as number}</td></tr>
-            <tr>
-              <td title="внутренние размеры кузова">Кузов, мм</td>
-              <td>
-                {inner ? [inner.length, inner.width, inner.height]
-                  .filter(Boolean).join("×") : "—"}
-              </td>
-            </tr>
-            <tr><td>Срок службы, лет</td><td>{m.service_life_years as number}</td></tr>
-            {/* оси и осевая нагрузка — из живого паспорта модели; если не
-                опубликованы, строка не рисуется, а не печатает «null» */}
-            {m.axles ? (
-              <tr><td title="число осей по паспорту">Оси</td><td>{m.axles as number}</td></tr>
-            ) : null}
-            {m.axle_load_t ? (
-              <tr><td title="допускаемая нагрузка на ось">Осевая нагрузка, тс</td><td>{m.axle_load_t as number}</td></tr>
-            ) : null}
-            {m.floor_height_urg ? (
-              <tr><td title="высота пола над уровнем головок рельсов">Высота пола над УГР, мм</td><td>{m.floor_height_urg as number}</td></tr>
-            ) : null}
-            {/* объём кузова: у хоппера — бункеры (hopper_volume_m3), у думкара и
-                остальных моделей — паспортный body_volume_m3; одно значение на
-                модель, поэтому вторая строка только когда первой нет */}
-            {(m.hopper_volume_m3 ?? m.body_volume_m3) ? (
-              <tr><td>Объём кузова, м³</td>
-                  <td>{(m.hopper_volume_m3 ?? m.body_volume_m3) as number}</td></tr>
-            ) : null}
-            {/* у цистерны объём принадлежит котлу, а не кузову: сервер его
-                передаёт, но карточка молчала — особенность типа не была видна */}
-            {m.tank_volume_m3 ? (
-              <tr><td>Объём котла, м³</td>
-                  <td>{m.tank_volume_m3 as number}</td></tr>
-            ) : null}
-          </tbody>
-        </table>
+      }
+    >
+      <DataTable columns={columns} rows={rows} rowKey={(r) => r.label} />
 
-        {est && (
-          <p className="muted">
+      {est && (
+        <p className="muted">
             {est.note}
             {est.normal_year ? ` (нормативный ${est.normal_year}` : ""}
             {est.extended_year ? `, предельный ${est.extended_year})` : ""}
@@ -155,9 +162,8 @@ export function ModelCardPanel({ wagonId }: { wagonId: string }) {
             <p className="muted" title={card.typical_fastening_scheme.norm_point}>
               Основание: {normRefText(card.typical_fastening_scheme.norm_point) || "—"}
             </p>
-          </>
-        )}
-      </div>
-    </section>
+        </>
+      )}
+    </Panel>
   );
 }

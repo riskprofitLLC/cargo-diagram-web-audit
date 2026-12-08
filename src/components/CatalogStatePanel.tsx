@@ -2,15 +2,29 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { OPEN_KIND_SUMMARY_LABEL, PRODUCTION_STATUS_LABEL, wagonKindLabel } from "./labels";
+import { EmptyState, Panel } from "./ui";
 
 export function CatalogStatePanel() {
   const q = useQuery({ queryKey: ["catalog-state"], queryFn: () => api.catalogState() });
-  if (q.isError) return <p className="error">Состояние каталога недоступно</p>;
-  if (!q.data) return <p className="muted">Загрузка состояния каталога…</p>;
+  if (q.isError) {
+    return (
+      <Panel title="Состояние каталога">
+        <EmptyState title="Состояние каталога недоступно">
+          Сводка собирается из данных сервера. Если цифры должны быть — возможно, ответ не пришёл из-за сбоя связи.
+        </EmptyState>
+      </Panel>
+    );
+  }
+  if (!q.data) {
+    return (
+      <Panel title="Состояние каталога">
+        <p className="muted">Загрузка состояния каталога…</p>
+      </Panel>
+    );
+  }
   const s = q.data;
   return (
-    <section aria-label="Состояние каталога">
-      <h2>Состояние каталога</h2>
+    <Panel title="Состояние каталога">
       <p>
         Моделей: <b>{s.total}</b>{" "}
         {/* род парка и статусы выпуска — словами общего словаря панели: сырые коды
@@ -31,6 +45,6 @@ export function CatalogStatePanel() {
         )}
         остаток реестра: {s.gaps_total}.
       </p>
-    </section>
+    </Panel>
   );
 }

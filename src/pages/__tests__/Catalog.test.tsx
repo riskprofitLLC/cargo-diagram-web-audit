@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import { Catalog } from "../Catalog";
 
-// Mock react-query useQuery for page-level queries
+// мок useQuery react-query для запросов уровня страницы
 vi.mock("@tanstack/react-query", () => ({
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
     if (queryKey[0] === "wagons") return { data: ["11-217", "13-401", "15-1755"], isError: false, isPending: false, error: null };
@@ -55,7 +55,7 @@ vi.mock("@tanstack/react-query", () => ({
   },
 }));
 
-// Mock panel components to avoid their API calls in page tests
+// мок панелей: в тестах страницы их запросы к API не нужны
 vi.mock("../../components/CatalogPanel", () => ({
   CatalogPanel: () => <section data-testid="catalog-panel-mock" />,
 }));
@@ -101,9 +101,10 @@ describe("Catalog page", () => {
   it("таблица вагонов: колонки с данными", () => {
     render(<Catalog />);
     expect(screen.getByRole("columnheader", { name: /модель/i })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: /полное название/i })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /вагон/i })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /тип/i })).toBeInTheDocument();
-    // Две таблицы имеют колонку с "габариты" — используем getAllByRole
+    // габариты — колонка и таблицы моделей, и таблицы типовых комплектов:
+    // пресеты грузов вернулись на страницу каталога отдельным разделом
     const th = screen.getAllByRole("columnheader", { name: /габариты/i });
     expect(th.length).toBe(2);
     expect(screen.getByRole("columnheader", { name: /дверь/i })).toBeInTheDocument();
@@ -112,11 +113,19 @@ describe("Catalog page", () => {
     expect(screen.getByRole("columnheader", { name: /база/i })).toBeInTheDocument();
   });
 
+  it("подпись модели в таблице — номер и груз, сырое название не показывается", () => {
+    render(<Catalog />);
+    expect(screen.getByText("11-217 (ящики, мешки, паллеты)")).toBeInTheDocument();
+    expect(screen.queryByText(/Крытый вагон модели/)).toBeNull();
+  });
+
   it("цистерна в каталоге названа объёмом котла, а не пустой ячейкой", () => {
     // /v1/catalog отдаёт tank_volume_m3 наравне с hopper_volume_m3; страница знала
     // только про бункеры хоппера — у цистерны объёма в каталоге не было вовсе
     render(<Catalog />);
-    expect(screen.getByText(/котёл 78 м³/)).toBeInTheDocument();
+    // объём назван в строке таблицы моделей — там, где паспорт цистерны и показывается
+    const row = screen.getByText("15-1755").closest("tr");
+    expect(row?.textContent).toContain("котёл 78 м³");
   });
 
   it("единицы измерения расшифровываются пояснением над таблицей", () => {
@@ -127,16 +136,17 @@ describe("Catalog page", () => {
     expect(hint).toBeDefined();
   });
 
-  it("колонки тары и базы тележек расшифровываются подсказками", () => {
+  it("термины тары и базы тележек расшифровываются пояснением над таблицей", () => {
+    // единая таблица оболочки (DataTable) не переносит подсказку на ячейку
+    // заголовка, поэтому расшифровка терминов вынесена в пояснение над таблицей —
+    // сверяем сами тексты расшифровки дословно, а не факт наличия кнопки
     render(<Catalog />);
-    expect(screen.getByRole("columnheader", { name: /тара/i })).toHaveAttribute(
-      "title",
-      "Собственная масса вагона без груза",
-    );
-    expect(screen.getByRole("columnheader", { name: /база/i })).toHaveAttribute(
-      "title",
-      "Расстояние между центрами соседних тележек",
-    );
+    const hint = screen.getAllByRole("button", { name: "пояснение" })
+      .find((h) => h.closest("p")?.textContent?.includes("Тара"));
+    expect(hint).toBeDefined();
+    const pop = hint?.parentElement?.querySelector(".hint-pop");
+    expect(pop?.textContent).toContain("Тара — собственная масса вагона без груза");
+    expect(pop?.textContent).toContain("База тележек — расстояние между центрами соседних тележек");
   });
 
   it("источник схемы назван словами: сокращения расшифрованы, точный текст в подсказке", async () => {
@@ -211,24 +221,39 @@ describe("Catalog page", () => {
 
   it("кнопка расчёта модели называется словом, а не «в расчёт»", () => {
     render(<Catalog />);
-    const btn = screen.getByRole("button", { name: "Рассчитать модель 11-217" });
+    const btn = screen.getByRole("button", { name: "Рассчитать модель 11-217 (ящики, мешки, паллеты)" });
     expect(btn).toHaveTextContent("Рассчитать");
   });
 
-  it("пресеты грузов: ящики и контейнеры", () => {
+  it("пресеты грузов: ящики и контейнеры на странице каталога", () => {
+    // пресеты формы расчёта вернулись на экран каталога отдельным разделом
+    // «Типовые комплекты»; номенклатура сервера остаётся источником истины
     render(<Catalog />);
-    expect(screen.getByText((c) => c.includes("Готовые грузы из справочника"))).toBeInTheDocument();
-    // ISO 668 встречается несколько раз — проверяем, что есть хотя бы один
-    const iso = screen.getAllByText((c) => c.includes("ISO 668"));
-    expect(iso.length).toBeGreaterThan(0);
+    const section = document.getElementById("catalog-presets");
+    expect(section).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: /Типовые комплекты/ })).toBeInTheDocument();
+    const rows = [...(section?.querySelectorAll("tbody tr") ?? [])];
+    const text = rows.map((r) => r.textContent ?? "").join(" | ");
+    // ящики и контейнеры названиями пресетов, а не кодами type_id
+    expect(text).toContain("Ящик");
+    expect(text).toMatch(/контейнер|Контейнер/);
   });
 
   it("пресеты описаны словами: что за груз, чем возить, ограничения", () => {
     render(<Catalog />);
-    // описание контейнера называет вагон и норматив размеров
-    expect(screen.getAllByText((c) => c.includes("перевозки на платформе")).length).toBeGreaterThan(0);
-    // описание ящика называет крытый вагон и штабелирование
-    expect(screen.getByText((c) => c.includes("крытом вагоне или полувагоне"))).toBeInTheDocument();
+    const section = document.getElementById("catalog-presets");
+    const desc = [...(section?.querySelectorAll("tbody tr td:last-child") ?? [])].map((td) => td.textContent ?? "");
+    expect(desc.length).toBeGreaterThan(0);
+    for (const d of desc) {
+      // описание называет груз и условия возки, а не пусто и не код
+      expect(d.length).toBeGreaterThan(20);
+      expect(d).not.toMatch(/^box-|^cont-/);
+    }
+  });
+
+  it("раздел «Номенклатура грузов» назван источником данных", () => {
+    render(<Catalog />);
+    expect(screen.getByRole("heading", { level: 2, name: "Номенклатура грузов" })).toBeInTheDocument();
   });
 
   it("типовые схемы и редакции нормативов", () => {

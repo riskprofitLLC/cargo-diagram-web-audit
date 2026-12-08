@@ -101,6 +101,25 @@ describe("validation: объёмные грузы (liquid/bulk/dumpcar)", () => 
     expect(errs.some((e) => e.field === "length")).toBe(true);
   });
 
+  it("думпкар: место крупнее кузова названо до отправки, а не отказом сервера", () => {
+    // приёмка зоны «думпкар», пятый круг: сервер размещает груз думпкара МЕСТАМИ и
+    // на место крупнее кузова отвечает 422 («место … крупнее кузова вагона»).
+    // Панель выводила объёмные категории из геометрической проверки и молча
+    // отправляла заявку, которую сервер отвергнет — причина должна быть названа
+    // до расчёта, как у штучного груза
+    const DUMPCAR: WagonInfo = {
+      wagon_id: "31-634", type: "open", open_kind: "dumpcar",
+      inner: { length: 13400, width: 3150 }, payload_t: 90,
+    };
+    const item = boxItem({
+      type_id: "dump-rock-chunks", length: 20000, width: 600, height: 600,
+      category: "dumpcar",
+    });
+    const errs = validateRequest(base([item]), DUMPCAR);
+    expect(errs.some((e) => /не влезает/.test(e.message))).toBe(true);
+    expect(errs.find((e) => /не влезает/.test(e.message))?.message).toMatch(/13400×3150/);
+  });
+
   it("насыпной груз в хоппере с размерами: проверка «влезает в кузов» не применяется", () => {
     const HOPPER: WagonInfo = {
       wagon_id: "19-752", type: "hopper",

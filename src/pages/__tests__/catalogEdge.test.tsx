@@ -112,9 +112,10 @@ describe("Catalog — неполные данные моделей", () => {
   it("модель без типа попадает в группу «Другие» и выводится прочерками", async () => {
     const { Catalog: C } = await import("../Catalog");
     render(<C />);
-    expect(screen.getByText("x-1")).toBeInTheDocument();
+    // номер модели и подпись совпадают у модели без названия — проверяем оба вхождения
+    expect(screen.getAllByText("x-1").length).toBeGreaterThan(0);
     // тип не определён — выводим как есть
-    const row = screen.getByText("x-1").closest("tr");
+    const row = screen.getAllByText("x-1")[0].closest("tr");
     expect(row?.textContent).toContain("—");
   });
 
@@ -196,7 +197,7 @@ expect(other).toBeTruthy();
 fireEvent.change(typeSelect, { target:
 { value:
 other!.value } });
-expect(screen.getByText("x-1")).toBeInTheDocument();
+expect(screen.getAllByText("x-1").length).toBeGreaterThan(0);
 expect(screen.queryByText("x-2")).toBeNull();
 });
 });

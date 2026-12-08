@@ -17,6 +17,7 @@ import {
   downloadFailureText,
   downloadTitle,
 } from "../components/downloadsText";
+import { DataTable, EmptyState, Panel } from "../components/ui";
 
 interface Props {
   onOpenPlan: (plan: Plan) => void;
@@ -62,186 +63,213 @@ export function History({ onOpenPlan }: Props) {
 
   return (
     <div className="history">
-      <h2>
-        История расчётов (сервер)
-        {/* число расчётов видно сразу; формулировка заголовка осталась прежней */}
-        <span className="muted small"> · всего {rows.length}</span>
-      </h2>
-      {/* объясняем, что здесь хранится, что такое номер плана и как получить файл */}
-      <p className="muted small">
-        Здесь собраны все расчёты, сохранённые на сервере. Номер плана — короткий код расчёта: по нему сервер находит
-        план и так называются скачиваемые файлы («эскиз-номер.pdf», «чертёж-номер.dxf»). Из любого плана можно скачать
-        эскиз в формате PDF или чертёж в формате DXF, а сохранённые офлайн-планы открываются без связи.
-      </p>
-      {q.isPending && <div className="empty">Загрузка истории…</div>}
-      {q.isError && (
-        <p className="error">
-          Нет связи с сервером — ниже планы, сохранённые в этом браузере
-          <button className="btn ghost sm" onClick={() => q.refetch()} aria-label="Повторить загрузку истории">
-            Повторить
-          </button>
+      <Panel title="История расчётов (сервер)">
+        {/* объясняем, что здесь хранится, что такое номер плана и как получить файл */}
+        <p className="panel-intro">
+          Здесь собраны все расчёты, сохранённые на сервере. Номер плана — короткий код расчёта: по нему сервер
+          находит план и так называются скачиваемые файлы («эскиз-номер.pdf», «чертёж-номер.dxf»). Из любого
+          плана можно скачать эскиз в формате PDF или чертёж в формате DXF, а сохранённые офлайн-планы
+          открываются без связи. <span className="muted small">всего {rows.length}</span>
         </p>
-      )}
-      {!q.isPending && !q.isError && rows.length === 0 && (
-        <div className="empty">
-          <div className="empty-title">История пуста — рассчитанные планы появятся здесь.</div>
-          {/* пустое состояние называет не только причину, но и следующий шаг */}
-          <div className="muted small">Чтобы план появился, откройте раздел «Расчёт», выберите вагон, укажите груз и нажмите «Рассчитать».</div>
-        </div>
-      )}
-      {rows.length > 0 && (
-        <table className="data">
-          <thead>
-            <tr>
-              <th scope="col" title="Уникальный номер плана — по нему план находит сервер">
-                номер плана
-              </th>
-              <th scope="col">модель вагона</th>
-              <th scope="col">статус</th>
-              <th scope="col" title="Когда расчёт был выполнен">
-                дата
-              </th>
-              <th scope="col"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => {
-              // состояние скачивания этой строки: подписываем кнопку словами
-              const pdfBusy = busy?.format === "pdf" && busy?.planId === r.plan_id;
-              const dxfBusy = busy?.format === "dxf" && busy?.planId === r.plan_id;
-              return (
-                <tr key={r.plan_id}>
-                  {/* номер плана остаётся текстом ячейки (его копируют), но для чтения
-                    вслух и наведения получает пояснение, что это номер плана */}
-                  <td className="mono" title={`Номер плана ${r.plan_id} — по нему сервер находит расчёт`}>
+        {q.isPending && <p className="muted">Загрузка истории…</p>}
+        {q.isError && (
+          <p className="error" role="alert">
+            Нет связи с сервером — ниже планы, сохранённые в этом браузере
+            <button className="btn ghost sm" onClick={() => q.refetch()} aria-label="Повторить загрузку истории">
+              Повторить
+            </button>
+          </p>
+        )}
+        {!q.isPending && !q.isError && rows.length === 0 && (
+          /* пустое состояние называет не только причину, но и следующий шаг */
+          <EmptyState title="История пуста — рассчитанные планы появятся здесь.">
+            <p className="muted small">
+              Чтобы план появился, откройте раздел «Расчёт», выберите вагон, укажите груз и нажмите «Рассчитать».
+            </p>
+          </EmptyState>
+        )}
+        {rows.length > 0 && (
+          <DataTable<AuditRow>
+            rows={rows}
+            rowKey={(r) => r.plan_id}
+            columns={[
+              {
+                key: "plan",
+                header: (
+                  <span title="Уникальный номер плана — по нему план находит сервер">номер плана</span>
+                ),
+                cell: (r) => (
+                  /* номер остаётся текстом ячейки (его копируют), но для чтения
+                     вслух и наведения получает пояснение, что это номер плана */
+                  <span className="mono" title={`Номер плана ${r.plan_id} — по нему сервер находит расчёт`}>
                     <span className="sr-only">номер плана </span>
                     {r.plan_id}
-                  </td>
-                  {/* модель названием из общего словаря; точный код — в подсказке */}
-                  <td title={`модель ${r.wagon_id}`}>{wagonRowLabel(r.wagon_id)}</td>
-                  <td>
-                    {/* аудит отдаёт только код статуса — подпись читаемая, код в подсказке */}
-                    <span className={`chip ${chipClass(r.result_status)}`} title={r.result_status}>
-                      <span className="dot" />
-                      {statusChip(STATUS_LABEL as Record<string, string>, r.result_status).text}
-                    </span>
-                  </td>
-                  {/* дата словами; точное значение остаётся в подсказке для сверки с сервером */}
-                  <td className="muted" title={r.created}>
-                    {formatAuditDate(r.created)}
-                  </td>
-                  <td className="row-actions">
-                    <button
-                      className="btn ghost sm"
-                      onClick={() => download(r.plan_id, "pdf")}
-                      disabled={busy !== null}
-                      aria-label={`Скачать PDF-эскиз плана ${r.plan_id}`}
-                      title={`${downloadTitle("pdf")} — можно открыть и распечатать`}
-                    >
-                      {pdfBusy ? downloadBusyText("pdf") : downloadTitle("pdf")}
-                    </button>
-                    <button
-                      className="btn ghost sm"
-                      onClick={() => download(r.plan_id, "dxf")}
-                      disabled={busy !== null}
-                      aria-label={`Скачать DXF-чертёж плана ${r.plan_id}`}
-                      title={`${downloadTitle("dxf")} — откроется в инженерных программах`}
-                    >
-                      {dxfBusy ? downloadBusyText("dxf") : downloadTitle("dxf")}
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-
-      {/* идёт скачивание: состояние произносится вслух, а не только гасит кнопки */}
-      {busy !== null && (
-        <p className="muted small" role="status">
-          {downloadBusyText(busy.format)} для плана {busy.planId}
-        </p>
-      )}
-      {/* файл готов: результат скачивания назван словами */}
-      {done !== null && (
-        <p className="muted small" role="status">
-          {downloadDoneText(done.format, done.planId)}
-        </p>
-      )}
-
-      {/* причина отказа скачивания — в разметке с ролью alert, а не в нативном окне */}
-      {dlError && (
-        <p className="error" role="alert">
-          {dlError}
-        </p>
-      )}
-
-      <h2>Сохранённые офлайн ({offline.length})</h2>
-      {offline.length === 0 ? (
-        <div className="empty">
-          <div className="empty-title">Кэш пуст — рассчитанные планы сохраняются локально (до 50) и доступны без сети.</div>
-          {/* действие словами: что сделать, чтобы кэш перестал быть пустым */}
-          <div className="muted small">После первого расчёта план сохранится в этом браузере, и его можно будет открыть без связи.</div>
-        </div>
-      ) : (
-        <table className="data">
-          <thead>
-            <tr>
-              <th scope="col" title="Уникальный номер плана — по нему план находит сервер">
-                номер плана
-              </th>
-              <th scope="col">модель вагона</th>
-              <th scope="col">статус</th>
-              <th scope="col" title="Где план хранится прямо сейчас">
-                источник
-              </th>
-              <th scope="col"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {offline.map((p) => (
-              <tr key={p.plan_id}>
-                <td className="mono" title={`Номер плана ${p.plan_id} — по нему сервер находит расчёт`}>
-                  <span className="sr-only">номер плана </span>
-                  {p.plan_id}
-                </td>
-                {/* модель названием из общего словаря; точный код — в подсказке */}
-                <td title={`модель ${p.wagon_id}`}>{wagonRowLabel(p.wagon_id)}</td>
-                <td>
-                  <span className={`chip ${chipClass(p.result_status)}`} title={p.result_status}>
-                    <span className="dot" />
-                    {statusChip(STATUS_LABEL as Record<string, string>, p.result_status).text}
                   </span>
-                  {/* в кэше лежит полный план — для отказа показываем человекочитаемую причину;
-                      сырой код причины уходит в подсказку строки */}
-                  {p.result_status === "FAILED" && p.failure_reason?.[0] && (
-                    <span className="muted small" title={p.failure_reason[0].code}>
-                      — {failureChip(p.failure_reason[0].code).text}
+                ),
+              },
+              {
+                key: "wagon",
+                header: "модель вагона",
+                // модель названием из общего словаря; точный код — в подсказке
+                cell: (r) => <span title={`модель ${r.wagon_id}`}>{wagonRowLabel(r.wagon_id)}</span>,
+              },
+              {
+                key: "status",
+                header: "статус",
+                // аудит отдаёт только код статуса — подпись читаемая, код в подсказке
+                cell: (r) => (
+                  <span className={`chip ${chipClass(r.result_status)}`} title={r.result_status}>
+                    <span className="dot" />
+                    {statusChip(STATUS_LABEL as Record<string, string>, r.result_status).text}
+                  </span>
+                ),
+              },
+              {
+                key: "date",
+                header: <span title="Когда расчёт был выполнен">дата</span>,
+                // дата словами; точное значение остаётся в подсказке для сверки с сервером
+                cell: (r) => (
+                  <span className="muted" title={r.created}>{formatAuditDate(r.created)}</span>
+                ),
+              },
+              {
+                key: "actions",
+                header: "",
+                cell: (r) => {
+                  // состояние скачивания этой строки: подписываем кнопку словами
+                  const pdfBusy = busy?.format === "pdf" && busy?.planId === r.plan_id;
+                  const dxfBusy = busy?.format === "dxf" && busy?.planId === r.plan_id;
+                  return (
+                    <div className="row-actions">
+                      <button
+                        className="btn ghost sm"
+                        onClick={() => download(r.plan_id, "pdf")}
+                        disabled={busy !== null}
+                        aria-label={`Скачать PDF-эскиз плана ${r.plan_id}`}
+                        title={`${downloadTitle("pdf")} — можно открыть и распечатать`}
+                      >
+                        {pdfBusy ? downloadBusyText("pdf") : downloadTitle("pdf")}
+                      </button>
+                      <button
+                        className="btn ghost sm"
+                        onClick={() => download(r.plan_id, "dxf")}
+                        disabled={busy !== null}
+                        aria-label={`Скачать DXF-чертёж плана ${r.plan_id}`}
+                        title={`${downloadTitle("dxf")} — откроется в инженерных программах`}
+                      >
+                        {dxfBusy ? downloadBusyText("dxf") : downloadTitle("dxf")}
+                      </button>
+                    </div>
+                  );
+                },
+              },
+            ]}
+          />
+        )}
+
+        {/* идёт скачивание: состояние произносится вслух, а не только гасит кнопки */}
+        {busy !== null && (
+          <p className="muted small" role="status">
+            {downloadBusyText(busy.format)} для плана {busy.planId}
+          </p>
+        )}
+        {/* файл готов: результат скачивания назван словами */}
+        {done !== null && (
+          <p className="muted small" role="status">
+            {downloadDoneText(done.format, done.planId)}
+          </p>
+        )}
+
+        {/* причина отказа скачивания — в разметке с ролью alert, а не в нативном окне */}
+        {dlError && (
+          <p className="error" role="alert">
+            {dlError}
+          </p>
+        )}
+      </Panel>
+
+      <Panel title={`Сохранённые офлайн (${offline.length})`}>
+        {offline.length === 0 ? (
+          /* действие словами: что сделать, чтобы кэш перестал быть пустым */
+          <EmptyState title="Кэш пуст — рассчитанные планы сохраняются локально (до 50) и доступны без сети.">
+            <p className="muted small">
+              После первого расчёта план сохранится в этом браузере, и его можно будет открыть без связи.
+            </p>
+          </EmptyState>
+        ) : (
+          <DataTable<Plan & { failure_reason?: Plan["failure_reason"] }>
+            rows={offline as (Plan & { failure_reason?: Plan["failure_reason"] })[]}
+            rowKey={(p) => p.plan_id}
+            columns={[
+              {
+                key: "plan",
+                header: (
+                  <span title="Уникальный номер плана — по нему план находит сервер">номер плана</span>
+                ),
+                cell: (p) => (
+                  <span className="mono" title={`Номер плана ${p.plan_id} — по нему сервер находит расчёт`}>
+                    <span className="sr-only">номер плана </span>
+                    {p.plan_id}
+                  </span>
+                ),
+              },
+              {
+                key: "wagon",
+                header: "модель вагона",
+                cell: (p) => <span title={`модель ${p.wagon_id}`}>{wagonRowLabel(p.wagon_id)}</span>,
+              },
+              {
+                key: "status",
+                header: "статус",
+                cell: (p) => (
+                  <>
+                    <span className={`chip ${chipClass(p.result_status)}`} title={p.result_status}>
+                      <span className="dot" />
+                      {statusChip(STATUS_LABEL as Record<string, string>, p.result_status).text}
                     </span>
-                  )}
-                </td>
-                <td>
+                    {/* в кэше лежит полный план — для отказа показываем человекочитаемую причину;
+                        сырой код причины уходит в подсказку строки */}
+                    {p.result_status === "FAILED" && p.failure_reason?.[0] && (
+                      <>
+                        {" — "}
+                        <span className="muted small" title={p.failure_reason[0].code}>
+                          {failureChip(p.failure_reason[0].code).text}
+                        </span>
+                      </>
+                    )}
+                  </>
+                ),
+              },
+              {
+                key: "source",
+                header: <span title="Где план хранится прямо сейчас">источник</span>,
+                cell: () => (
                   <span className="chip info">
                     <span className="dot" />
                     кэш браузера
                   </span>
-                </td>
-                <td>
-                  <button
-                    className="btn ghost sm"
-                    onClick={() => onOpenPlan(p)}
-                    aria-label={`Открыть план ${p.plan_id}`}
-                    title={`Показать план ${p.plan_id} на экране расчёта`}
-                  >
-                    Открыть
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+                ),
+              },
+              {
+                key: "actions",
+                header: "",
+                cell: (p) => (
+                  <div className="row-actions">
+                    <button
+                      className="btn ghost sm"
+                      onClick={() => onOpenPlan(p)}
+                      aria-label={`Открыть план ${p.plan_id}`}
+                      title={`Показать план ${p.plan_id} на экране расчёта`}
+                    >
+                      Открыть
+                    </button>
+                  </div>
+                ),
+              },
+            ]}
+          />
+        )}
+      </Panel>
     </div>
   );
 }

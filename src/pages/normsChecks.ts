@@ -208,6 +208,10 @@ export function citationText(normPoint: string, edition?: string): string;
 export function citationText(normPoint?: string, edition?: string): string | undefined;
 export function citationText(normPoint?: string, edition?: string): string | undefined {
   if (!normPoint) return undefined;
+  // пункт называет СВОЙ документ (правила перевозки жидких грузов, ГОСТ, СМГС):
+  // префикс ТУ ЦМ-943 сделал бы его частью документа, частью которого он не
+  // является — панель сама называет такое основание «(не ЦМ-943)»
+  if (/Правила перевозки|ГОСТ|СМГС|приказ|РД\s\d/i.test(normPoint)) return normPoint;
   const doc = normsDocLabel(TU_DOC_FILE);
   return edition ? `${doc}, ${edition} — ${normPoint}` : `${doc} — ${normPoint}`;
 }

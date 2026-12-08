@@ -49,6 +49,8 @@ export function useCalcMulti(onDone?: (r: MultiWagonResult) => void): UseCalcMul
   // причина отказа описывает конкретный запрос — как в useCalc
   const clearError = useCallback(() => {
     setError(null);
+    // как в useCalc: снятая причина отказа возвращает состояние из «отказа»
+    setState((s) => (s === "error" ? "idle" : s));
   }, []);
 
   const run = useCallback((body: CalcRequest) => {

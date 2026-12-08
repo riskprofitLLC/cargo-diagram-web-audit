@@ -3,64 +3,17 @@
 import { useState } from "react";
 import { api } from "../api/client";
 import { formatApiError } from "../api/errors";
-import type { CalcRequest, CompareRow } from "../api/types";
+import type { CalcRequest, CompareRow, RecommendResponse } from "../api/types";
 import { bestReasonText, recommendReasonText, utilizationText } from "./compareText";
-import { meansNameText, modelLabelSameAsCompare, normRefText, productionStatusLabel } from "./labels";
+import { compareWagonsById, meansNameText, modelLabelSameAsCompare, normRefText, productionStatusLabel } from "./labels";
 // причина погрузки приходит с сервера и может содержать идентификатор пресета
 import { presetTitlesInText } from "./reasons";
-
-interface WagonOption {
-  wagon_id: string;
-  name?: string;
-  wagons_needed: number;
-  payload_utilization: number;
-  norm_chapters: string[];
-  service_life_years?: number | null;
-  production_status?: string;
-  production_since?: number | null;
-  // промышленный/узкоколейный ПС — не магистральная сеть 1520 мм (v35): без
-  // пометки такой вагон выглядел равноправным вариантом для магистральной перевозки
-  industrial?: boolean;
-}
-
-interface FasteningMean {
-  type?: string;
-  section_mm?: (number | null)[] | null;
-  length_mm?: number | null;
-  count?: number | null;
-  required_force_t?: number | null;
-  nails?: (number | null)[] | null;
-  wire_diameter_mm?: number | null;
-  norm_point?: string;
-}
-
-interface Recommendation {
-  cargo_summary: { positions: number; total_mass_t: number; categories: string[] };
-  wagons: WagonOption[];
-  recommended_wagon_id: string | null;
-  fastening: {
-    means: FasteningMean[];
-    hardware_mass_kg: number;
-    payload_with_hardware_t: number;
-    tie_points_available: boolean;
-    alternatives: string[];
-    door_guard_needed: boolean;
-  } | null;
-  loading: {
-    mechanized_loading_needed: boolean;
-    reasons: string[];
-    loader_wheel_load_kn_options: number[];
-    loader_norm: string;
-  };
-  mode: string;
-  warnings?: string[];
-}
 
 
 /** Чистое представление результата рекомендации (SSR-рендер в тестах). */
 /** Чистое представление рекомендации (SSR-рендер в тестах). items — комплект
  *  запроса: по нему место вне справочника называется габаритами и массой. */
-export function RecommendView({ rec, items }: { rec: Recommendation; items?: CalcRequest["items"] }) {
+export function RecommendView({ rec, items }: { rec: RecommendResponse; items?: CalcRequest["items"] }) {
   // причина рекомендации — из чисел таблицы, без общих фраз
   const reason = recommendReasonText(rec.wagons, rec.recommended_wagon_id);
   // альтернативы крепления приходят с пунктами правил («ЦМ-943 гл. 11 п. 2.8») —
@@ -79,7 +32,7 @@ export function RecommendView({ rec, items }: { rec: Recommendation; items?: Cal
           </tr>
         </thead>
         <tbody>
-          {rec.wagons.slice(0, 10).map((w) => (
+          {[...rec.wagons].sort((a, b) => compareWagonsById(a.wagon_id, b.wagon_id)).slice(0, 10).map((w) => (
             <tr
               key={w.wagon_id}
               className={w.wagon_id === rec.recommended_wagon_id ? "best" : undefined}
@@ -175,7 +128,7 @@ export function RecommendView({ rec, items }: { rec: Recommendation; items?: Cal
  *  одной панели: подпись одной модели в них не должна расходиться, иначе сверху
  *  написано «Крытый вагон NNN», а снизу той же модели — «модель NNN». Сервер
  *  названия сравниваемых моделей не присылает, а рекомендации — присылает. */
-function namesByWagon(rec: Recommendation | null): Record<string, string | undefined> {
+function namesByWagon(rec: RecommendResponse | null): Record<string, string | undefined> {
   const out: Record<string, string | undefined> = {};
   for (const w of rec?.wagons ?? []) out[w.wagon_id] = w.name;
   return out;
@@ -204,7 +157,7 @@ export function CompareView({
               <th scope="col">Крепёж, кг</th><th scope="col">Точки привязки</th></tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
+          {[...rows].sort((a, b) => compareWagonsById(a.wagon_id, b.wagon_id)).map((r) => (
             <tr key={r.wagon_id}
                 className={r.wagon_id === best ? "best" : undefined}>
               {/* модель названием из ответа рекомендации, иначе — из справочника панели */}
@@ -225,7 +178,7 @@ export function CompareView({
 }
 
 export function RecommendPanel({ req }: { req: CalcRequest }) {
-  const [rec, setRec] = useState<Recommendation | null>(null);
+  const [rec, setRec] = useState<RecommendResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [cmp, setCmp] = useState<{ rows: CompareRow[]; best?: string | null } | null>(
@@ -236,7 +189,7 @@ export function RecommendPanel({ req }: { req: CalcRequest }) {
     setError(null);
     api
       .recommend(req)
-      .then((r) => setRec(r as unknown as Recommendation))
+      .then((r) => setRec(r))
       .catch((e) => setError(formatApiError(e)))
       .finally(() => setBusy(false));
   };

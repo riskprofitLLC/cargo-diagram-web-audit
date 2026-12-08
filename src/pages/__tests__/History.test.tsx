@@ -87,8 +87,8 @@ describe("History page", () => {
     expect(screen.getByText("p1")).toBeInTheDocument();
     expect(screen.getByText("p2")).toBeInTheDocument();
     // 11-217 встречается дважды (сервер + офлайн) — проверяем наличие
-    expect(screen.getAllByText(/Крытый вагон модели 11-217/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Платформа модели 13-401/)).toBeInTheDocument();
+    expect(screen.getAllByText(/11-217 \(ящики, мешки, паллеты\)/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/13-401 \(контейнеры, техника\)/)).toBeInTheDocument();
     // SUCCESS встречается дважды (p1 и p-offline) — проверяем наличие
     // подписи статусов читаемые, сырые коды — в title
     expect(screen.getAllByText("размещено полностью").length).toBeGreaterThan(0);

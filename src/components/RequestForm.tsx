@@ -1,9 +1,9 @@
-// Форма запроса расчёта: вагоны сгруппированы по типам ПС (сид-справочник как fallback при офлайне —
-// аудит, пункт 6), у каждого поля видимые заголовок и пояснение для новичков, грузы с валидацией,
-// липкая панель действий с прогрессом и отменой.
+// Форма запроса расчёта по шагам: 1 — вагон (WagonPicker с поиском), 2 — груз
+// (итог строкой, позиции компактными строками), условия перевозки и «Дополнительно»
+// свёрнутым блоком; липкая панель действий с прогрессом и отменой.
 import { memo, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { WAGON_LIST } from "../api/client";
-import { WAGON_GROUP_ORDER, wagonGroupOptionLabel, wagonModelLabel } from "./labels";
+import { WAGON_GROUP_ORDER, compareWagonsById, wagonGroupOptionLabel } from "./labels";
 import { SET_TEMPLATES, itemsFromTemplate, type CargoSetTemplate } from "../api/cargoSets";
 import {
   ALL_PRESETS,
@@ -19,7 +19,7 @@ import type { CalcRequest, CargoItem, CatalogWagon, WagonInfo } from "../api/typ
 import { buildFleet, itemName, uniqueCopyName, validateAgainstFleet, validateRequest, validateWarnings, type FieldError } from "../validation";
 import { CargoItemCard } from "./CargoItemCard";
 import { Hint } from "./Hint";
-import { wagonTypeHint } from "./labels";
+import { WagonPicker } from "./WagonPicker";
 
 interface Props {
   req: CalcRequest;
@@ -69,7 +69,7 @@ const EMPTY_ITEM: CargoItem = {
 };
 
 /** Новая карточка комплекта. Категория по умолчанию подходит не каждому вагону:
- * у цистерны, хоппера и думкара тарно-штучный груз матрица «груз → вагон»
+ * у цистерны, хоппера и думпкара тарно-штучный груз матрица «груз → вагон»
  * отвергает — пользователь получал блокирующую ошибку, не введя ни поля.
  * Берём первую категорию, которую модель принимает. */
 export function emptyItemFor(allowedCategories?: string[]): CargoItem {
@@ -120,32 +120,12 @@ export function wagonGroups(
   }
   const known = WAGON_GROUP_ORDER.filter((t) => byType.has(t));
   const rest = [...byType.keys()].filter((t) => !WAGON_GROUP_ORDER.includes(t)).sort();
+  // модели внутри группы — по номеру: раньше порядок был как пришёл из каталога
   // неизвестный тип сервера — общим названием из словаря, без сырого кода в подписи
-  return [...known, ...rest].map((t) => [wagonGroupOptionLabel(t), byType.get(t)!]);
-}
-
-function wagonOptionLabel(id: string): string {
-  const info = WAGON_LIST.find((w) => w.wagon_id === id);
-  // модель вне справочника — «модель NNN» теми же словами, что в таблицах каталога,
-  // а не голый код в списке
-  return info?.name ? `${id} — ${info.name}` : wagonModelLabel(id);
-}
-
-/** Габариты кузова: нет опубликованной высоты — причина вместо нуля. */
-function dimsText(inner: WagonInfo["inner"]): string {
-  const base = `${inner.length} × ${inner.width}`;
-  return inner.height ? `${base} × ${inner.height} мм` : `${base} мм, высота не опубликована`;
-}
-
-/** Объём из паспорта модели: нет значения — пишем причину, а не молчаливый прочерк. */
-function volumeHint(volume: number | undefined, what: string) {
-  return volume ? (
-    <div>
-      Объём {what}: <b>{volume} м³</b> — масса груза считается от объёма и плотности (глава 6 ТУ ЦМ-943)
-    </div>
-  ) : (
-    <div>Объём {what} не опубликован производителем — массу груза задайте вручную</div>
-  );
+  return [...known, ...rest].map((t) => [
+    wagonGroupOptionLabel(t),
+    (byType.get(t) ?? []).sort(compareWagonsById),
+  ]);
 }
 
 // типы контейнера для поля «в каком контейнере везём»: названия словами,
@@ -183,10 +163,8 @@ export const RequestForm = memo(function RequestForm({
   const [lastPreset, setLastPreset] = useState<CargoPreset | null>(null);
   // выбранный шаблон комплекта: под списками объясняем, что заполнено
   const [lastTemplate, setLastTemplate] = useState<CargoSetTemplate | null>(null);
-  // пояснение типа выбранного вагона: чем он отличается и для каких грузов
-  const wagonHint = wagonTypeHint(wagon.type, wagon.open_kind);
   const groups = useMemo(() => wagonGroups(wagonIds, serverTypes), [wagonIds, serverTypes]);
-  // у цистерны/хоппера/думкара груз не делится на места — категорию выбирает пользователь
+  // у цистерны/хоппера/думпкара груз не делится на места — категорию выбирает пользователь
   const categoryEditable = wagon.type === "tank" || wagon.type === "hopper" || wagon.open_kind === "dumpcar";
   const errors: FieldError[] = useMemo(() => validateRequest(req, wagon, allowedCategories), [req, wagon, allowedCategories]);
   // парк для предрасчётной проверки: каталог сервера и клиентский сид
@@ -268,206 +246,154 @@ export const RequestForm = memo(function RequestForm({
 
   return (
     <aside className="sidebar">
-      <h2>Запрос расчёта</h2>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           if (errors.length === 0) onSubmit();
         }}
       >
-        <label className="field">
-          <span className="field-label">
-            Вагон{" "}
-            <Hint text="Список сгруппирован по типам вагонов (крытые, платформы и др.): у моделей из справочника указано полное название, у остальных — номер модели. Характеристики выбранного вагона показаны ниже — они ограничивают, сколько груза в него войдёт." />
-          </span>
-          {/* пустое значение не принимаем: пока список моделей догружается с сервера,
-              браузер сбрасывает контролируемый select в пустую строку, и панель уходила
-              в «Модель вагона «» недоступна» вообще без формы — выбор не подменяем */}
-          <select
+        {/* шаг 1: модель вагона — поиск по номеру и названию плюс карточка характеристик */}
+        <section className="form-step">
+          <h2 className="step-title">1. Вагон</h2>
+          <WagonPicker
             value={req.wagon_id}
+            wagon={wagon}
+            groups={groups}
+            onChange={(id) => onChange({ ...req, wagon_id: id })}
+          />
+        </section>
+
+        {/* шаг 2: груз — итог строкой, действия и позиции комплекта */}
+        <section className="form-step">
+          <h2 className="step-title">2. Груз</h2>
+          {/* итог по комплекту: сколько типов и мест и сколько веса осталось до грузоподъёмности */}
+          <p className="cargo-summary" role="status">
+            Типов: {req.items.length} · мест:{" "}
+            {req.items.reduce((s, it) => s + (Number.isFinite(it.quantity) ? it.quantity : 0), 0)} · масса{" "}
+            {(totalKg / 1000).toFixed(1)} т из {wagon.payload_t} т грузоподъёмности
+          </p>
+          {/* остаток грузоподъёмности: сколько веса ещё влезает в выбранный вагон */}
+          {payloadHint && (
+            <p className={payloadOver ? "warn" : "hint"} role="status">
+              {payloadOver ? "⚠ " : ""}{payloadHint}
+            </p>
+          )}
+          <div className="step-actions">
+            <button
+              type="button"
+              className="btn ghost"
+              title="добавить в комплект ещё один тип груза — размеры и массу заполните в новой карточке"
+              onClick={() => onChange({ ...req, items: [...req.items, emptyItemFor(allowedCategories)] })}
+            >
+              + позиция
+            </button>
+        {/* готовые грузы: габариты и правила заполнены по справочнику, массу уточняет пользователь */}
+        <label className="field">
+          <span className="field-label">Из справочника</span>
+          <select
+            value=""
             onChange={(e) => {
-              const id = e.target.value;
-              if (id) onChange({ ...req, wagon_id: id });
+              const preset = ALL_PRESETS.find((p) => p.type_id === e.target.value);
+              if (preset) {
+                onChange({ ...req, items: [...req.items, itemFromPreset(preset)] });
+                // пояснение к добавленному грузу сразу под списком: что это, чем возить, ограничения
+                setLastPreset(preset);
+              }
             }}
           >
-            {groups.map(([groupName, ids]) => (
-              <optgroup key={groupName} label={groupName}>
-                {ids.map((w) => (
-                  <option key={w} value={w}>
-                    {wagonOptionLabel(w)}
-                  </option>
-                ))}
-              </optgroup>
+            <option value="— добавить из справочника —">— добавить из справочника —</option>
+            <optgroup label="Ящики">
+              {BOX_PRESETS.map((p) => (
+                <option key={p.type_id} value={p.type_id} title={p.desc}>
+                  {p.title}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Контейнеры (на платформу)">
+              {CONTAINER_PRESETS.map((p) => (
+                <option key={p.type_id} value={p.type_id} title={p.desc}>
+                  {p.title}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Открытый подвижной состав: лес и металл">
+              {OPEN_PS_PRESETS.map((p) => (
+                <option key={p.type_id} value={p.type_id} title={p.desc}>
+                  {p.title}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Открытый подвижной состав: рулоны и лом">
+              {COIL_SCRAP_PRESETS.map((p) => (
+                <option key={p.type_id} value={p.type_id} title={p.desc}>
+                  {p.title}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Техника и специальные грузы">
+              {TECH_PRESETS.map((p) => (
+                <option key={p.type_id} value={p.type_id} title={p.desc}>
+                  {p.title}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </label>
+        <p className="hint">
+          Габариты контейнеров — по ISO 668 / ГОСТ Р 52202-2004. Массу брутто контейнера уточните по паспорту: она
+          входит в допустимую нагрузку вагона (правила для контейнеров — глава 9 ТУ ЦМ-943).
+        </p>
+        {lastPreset && (
+          <p className="hint" role="status">
+            Добавлено «{lastPreset.title}»: {lastPreset.desc}
+          </p>
+        )}
+
+
+        {/* типовые комплекты: набор мест и вагон одним выбором */}
+        <label className="field">
+          <span className="field-label">
+            Типовой комплект{" "}
+            <Hint text="Готовый набор мест для типовой перевозки: выбор заполнит форму нужными местами и откроет подходящий вагон. Массу и количество проверьте по своей партии." />
+          </span>
+          <select
+            value=""
+            onChange={(e) => {
+              const template = SET_TEMPLATES.find((t) => t.id === e.target.value);
+              if (!template) return;
+              // комплект заменяет прежний список: шаблон — это весь груз формы
+              onChange({ ...req, wagon_id: template.wagon_id, items: itemsFromTemplate(template) });
+              setLastTemplate(template);
+            }}
+          >
+            <option value="">— выбрать комплект —</option>
+            {SET_TEMPLATES.map((t) => (
+              <option key={t.id} value={t.id} title={t.desc}>
+                {t.title}
+              </option>
             ))}
           </select>
         </label>
-        {/* чем отличается выбранный тип вагона и для каких грузов он — помощь при выборе */}
-        {wagonHint && <p className="hint">{wagonHint}</p>}
-        <div className="wagon-info">
-          <div className="wagon-info-title">{wagon.name ?? `Вагон модели ${wagon.wagon_id}`}</div>
-          {wagon.open_kind === "gondola" ? (
-            // масса и тара подписаны общей строкой ниже — здесь не дублируем
-            <div>
-              <b>
-                {wagon.inner.length} × {wagon.inner.width} × {wagon.wall_height_mm ?? wagon.inner.height} мм
-              </b>{" "}
-              — габариты кузова полувагона (длина × ширина × высота стенок): груз ограничен стенками, крыши нет
-            </div>
-          ) : wagon.open_kind === "dumpcar" ? (
-            <>
-              <div>
-                <b>
-                  {wagon.inner.length} × {wagon.inner.width} мм
-                </b>{" "}
-                — габариты кузова думпкара (длина × ширина): груз сыпучий, отдельных мест нет
-              </div>
-              {/* думпкар публикует объём кузова полем body_volume_m3 — читаем
-                  его первым, иначе каждый думпкар выглядел без опубликованного
-                  объёма (приёмка зоны «думпкар», второй круг) */}
-              {volumeHint(wagon.body_volume_m3 ?? wagon.hopper_volume_m3, "кузова")}
-            </>
-          ) : wagon.type === "open" ? (
-            <>
-              <div>
-                <b>
-                  {wagon.inner.length} × {wagon.inner.width} мм
-                </b>{" "}
-                — габариты пола платформы (длина × ширина): полезная площадь, куда ставится груз
-              </div>
-              <div>
-                {wagon.board_height_mm ? (
-                  <>
-                    <b>{wagon.board_height_mm} мм</b> — высота борта: груз на платформу заносят краном сверху,
-                    дверного проёма нет
-                  </>
-                ) : (
-                  // высота борта не опубликована: ноль в паспорте выглядел бы как факт (6 моделей каталога)
-                  <>высота борта не опубликована производителем — груз считайте открытым сверху, дверного проёма нет</>
-                )}
-              </div>
-              {/* v73: длина по раме — по ней нормы гл. 2/3/8 проверяют выход груза
-                  за концевую балку; не опубликована — строки нет, замена не выдумывается */}
-              {wagon.frame_length_mm != null && (
-                <div>
-                  <b>{wagon.frame_length_mm} мм</b> — длина по раме (концевым балкам): по ней правила проверяют,
-                  сколько груза может выходить за торец
-                </div>
-              )}
-            </>
-          ) : wagon.type === "tank" ? (
-            <>
-              <div>
-                <b>{dimsText(wagon.inner)}</b>{" "}
-                — габариты котла цистерны (длина × диаметр × высота): груз — жидкость с уровнем налива, мест нет
-              </div>
-              {volumeHint(wagon.tank_volume_m3, "котла")}
-            </>
-          ) : wagon.type === "hopper" ? (
-            <>
-              <div>
-                <b>{dimsText(wagon.inner)}</b>{" "}
-                — габариты кузова хоппера (длина × ширина × высота): груз насыпной в бункерах, мест нет
-              </div>
-              {volumeHint(wagon.hopper_volume_m3, "кузова")}
-            </>
-          ) : (
-            <>
-              <div>
-                <b>{dimsText(wagon.inner)}</b>{" "}
-                — внутренние габариты (длина × ширина × высота): полезное пространство, куда ставится груз
-              </div>
-              {wagon.door && (
-                <div>
-                  <b>
-                    {wagon.door.width} ×{" "}
-                    {wagon.door.height != null
-                      ? `${wagon.door.height} мм`
-                      : "высота не указана в паспорте"}
-                  </b>{" "}
-                  — дверной проём посередине борта: весь груз заносят через него, поэтому габариты грузовых мест не
-                  должны превышать проём
-                </div>
-              )}
-            </>
-          )}
-          <div>
-            <b>{wagon.payload_t} т</b> — грузоподъёмность: максимальная масса груза; <b>{wagon.tare_t} т</b> — тара:
-            масса самого порожнего вагона
+        {lastTemplate && (
+          <p className="hint" role="status">
+            Заполнено «{lastTemplate.title}»: {lastTemplate.desc}
+          </p>
+        )}
+        {categoryEditable && (
+          <p className="hint">
+            Груз этого вагона наливной или насыпной — отдельных мест нет. Выберите категорию груза в карточке и укажите
+            массу: сервер считает допустимую нагрузку по объёму кузова (глава 6 ТУ ЦМ-943).
+          </p>
+        )}
+
           </div>
-          {/* назначенный срок службы модели — порог предупреждения по году постройки */}
-          {wagon.service_life_years && (
-            <div>
-              <b>{wagon.service_life_years} лет</b> — назначенный срок службы модели (РД 32 ЦВ-202): предупреждение
-              появится, если указан год постройки и срок истёк или осталось меньше пяти лет
-            </div>
-          )}
-        </div>
-
-        {/* год постройки включает проверку срока службы: без него сервер не выдумывает
-            возраст и предупреждений о сроке не бывает вовсе */}
-        <label className="field">
-          <span className="field-label">
-            Год постройки вагона{" "}
-            <Hint text="Если знаете год постройки вагона — укажите: панель предупредит, когда назначенный срок службы модели истёк или осталось меньше пяти лет (РД 32 ЦВ-202, продление срока — СТО РЖД 1.09.004-2007). Без года возраст не выдумывается и предупреждений не будет." />
-          </span>
-          <input
-            aria-label="Год постройки вагона"
-            type="number"
-            min={1900}
-            max={2100}
-            value={req.wagon_build_year ?? ""}
-            onChange={(e) => {
-              // значение события читаем сразу: внутри отложенного апдейтера
-              // контролируемое поле к моменту применения уже сброшено в значение
-              // пропса, и правка уходила в запрос как undefined
-              const raw = e.target.value;
-              onChange((prev) => ({ ...prev, wagon_build_year: raw === "" ? undefined : Number(raw) }));
-            }}
-          />
-        </label>
-
-        <label className="field">
-          <span className="field-label">
-            Цель расчёта{" "}
-            <Hint text="«Максимум вместимого» — разместить как можно больше груза из списка ниже. «Вместить весь груз» — попытаться разместить весь груз; если не влезает, вернётся частичный план со списком невошедших мест." />
-          </span>
-          <select value={req.goal} onChange={(e) => onChange({ ...req, goal: e.target.value as CalcRequest["goal"] })}>
-            <option value="max_fit">Максимум вместимого груза</option>
-            <option value="fit_all">Вместить весь груз (если не влезет — частичный план)</option>
-          </select>
-        </label>
-
-        <label className="field">
-          <span className="field-label">
-            Время на расчёт, с{" "}
-            <Hint text="Сколько секунд программа может подбирать схему погрузки (от 1 до 600). Больше времени — обычно плотнее план, но дольше ждать результат." />
-          </span>
-          <input
-            type="number"
-            min={1}
-            max={600}
-            value={req.time_limit_s}
-            onChange={(e) => onChange({ ...req, time_limit_s: e.target.value === "" ? 0 : Number(e.target.value) })}
-          />
-        </label>
-
-        <label className="field">
-          <span className="field-label">
-            Повторяемость{" "}
-            <Hint text="Одинаковое число даёт одинаковую схему погрузки — удобно, чтобы повторить или сравнить расчёт. Оставьте поле пустым, если каждый раз нужен новый вариант." />
-          </span>
-          <input
-            type="number"
-            min={0}
-            max={2147483647}
-            value={req.seed ?? ""}
-            onChange={(e) => {
-              const raw = e.target.value;
-              onChange((prev) => ({ ...prev, seed: raw === "" ? undefined : Number(raw) }));
-            }}
-          />
-        </label>
-
+          {/* форма груза выбирает правила погрузки и крепления — объясняем один раз на шаг,
+              а не в каждой карточке позиции */}
+          <p className="hint">
+            Форма груза выбирает правила погрузки и крепления (главы ТУ ЦМ-943): ящик — общие правила, контейнер —
+            глава 9, лесоматериалы — глава 2, металлопродукция — глава 3. Укажите форму так, как груз едет в вагоне: от
+            неё зависит расчёт размещения и подбор средств крепления.
+          </p>
         {req.items.some((it) => it.kind === "long") && (
           <div className="coupling-block">
             <h2>
@@ -566,107 +492,6 @@ export const RequestForm = memo(function RequestForm({
           </div>
         )}
 
-        <h2>
-          Грузы{" "}
-          <Hint text="Каждая карточка — один тип груза и сколько таких мест надо погрузить. Все размеры — в миллиметрах, масса — в килограммах, оба больше нуля. Если место не влезает в кузов или масса выше грузоподъёмности — сервер откажет в расчёте и назовёт причину; о заведомо невозможном комплекте форма предупредит до отправки." />
-        </h2>
-        {/* готовые грузы: габариты и правила заполнены по справочнику, массу уточняет пользователь */}
-        <label className="field">
-          <span className="field-label">Готовые грузы из справочника</span>
-          <select
-            value=""
-            onChange={(e) => {
-              const preset = ALL_PRESETS.find((p) => p.type_id === e.target.value);
-              if (preset) {
-                onChange({ ...req, items: [...req.items, itemFromPreset(preset)] });
-                // пояснение к добавленному грузу сразу под списком: что это, чем возить, ограничения
-                setLastPreset(preset);
-              }
-            }}
-          >
-            <option value="— добавить из справочника —">— добавить из справочника —</option>
-            <optgroup label="Ящики">
-              {BOX_PRESETS.map((p) => (
-                <option key={p.type_id} value={p.type_id} title={p.desc}>
-                  {p.title}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Контейнеры (на платформу)">
-              {CONTAINER_PRESETS.map((p) => (
-                <option key={p.type_id} value={p.type_id} title={p.desc}>
-                  {p.title}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Открытый подвижной состав: лес и металл">
-              {OPEN_PS_PRESETS.map((p) => (
-                <option key={p.type_id} value={p.type_id} title={p.desc}>
-                  {p.title}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Открытый подвижной состав: рулоны и лом">
-              {COIL_SCRAP_PRESETS.map((p) => (
-                <option key={p.type_id} value={p.type_id} title={p.desc}>
-                  {p.title}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Техника и специальные грузы">
-              {TECH_PRESETS.map((p) => (
-                <option key={p.type_id} value={p.type_id} title={p.desc}>
-                  {p.title}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </label>
-        <p className="hint">
-          Габариты контейнеров — по ISO 668 / ГОСТ Р 52202-2004. Массу брутто контейнера уточните по паспорту: она
-          входит в допустимую нагрузку вагона (правила для контейнеров — глава 9 ТУ ЦМ-943).
-        </p>
-        {lastPreset && (
-          <p className="hint" role="status">
-            Добавлено «{lastPreset.title}»: {lastPreset.desc}
-          </p>
-        )}
-
-        {/* типовые комплекты: набор мест и вагон одним выбором */}
-        <label className="field">
-          <span className="field-label">
-            Типовые комплекты{" "}
-            <Hint text="Готовый набор мест для типовой перевозки: выбор заполнит форму нужными местами и откроет подходящий вагон. Массу и количество проверьте по своей партии." />
-          </span>
-          <select
-            value=""
-            onChange={(e) => {
-              const template = SET_TEMPLATES.find((t) => t.id === e.target.value);
-              if (!template) return;
-              // комплект заменяет прежний список: шаблон — это весь груз формы
-              onChange({ ...req, wagon_id: template.wagon_id, items: itemsFromTemplate(template) });
-              setLastTemplate(template);
-            }}
-          >
-            <option value="">— выбрать комплект —</option>
-            {SET_TEMPLATES.map((t) => (
-              <option key={t.id} value={t.id} title={t.desc}>
-                {t.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        {lastTemplate && (
-          <p className="hint" role="status">
-            Заполнено «{lastTemplate.title}»: {lastTemplate.desc}
-          </p>
-        )}
-        {categoryEditable && (
-          <p className="hint">
-            Груз этого вагона наливной или насыпной — отдельных мест нет. Выберите категорию груза в карточке и укажите
-            массу: сервер считает допустимую нагрузку по объёму кузова (глава 6 ТУ ЦМ-943).
-          </p>
-        )}
         {req.items.map((it, i) => (
           <CargoItemCard
             key={i}
@@ -694,50 +519,12 @@ export const RequestForm = memo(function RequestForm({
             }
           />
         ))}
-        <div className="form-actions">
-          <button
-            type="button"
-            className="btn ghost"
-            title="добавить в комплект ещё один тип груза — размеры и массу заполните в новой карточке"
-            onClick={() => onChange({ ...req, items: [...req.items, emptyItemFor(allowedCategories)] })}
-          >
-            + груз
-          </button>
-        </div>
-        {/* остаток грузоподъёмности: сколько веса ещё влезает в выбранный вагон */}
-        {payloadHint && (
-          <p className={payloadOver ? "warn" : "hint"} role="status">
-            {payloadOver ? "⚠ " : ""}{payloadHint}
-          </p>
-        )}
-        {formError && (
-          <p id="form-error" className="error" role="alert">
-            {formError}
-          </p>
-        )}
-        {couplingHint && (
-          <p className="warn" role="status">
-            ⚠ {couplingHint}
-          </p>
-        )}
-        {/* предотвращение ошибок: груз, который не вместится ни в один вагон парка */}
-        {fleetErrors.map((w) => (
-          <p key={w} className="error" role="alert">
-            ⚠ {w}
-          </p>
-        ))}
-        {itemErrors.length > 0 && (
-          <p className="error" role="alert">
-            Исправьте ошибки в карточках груза ({itemErrors.length}): {itemErrors.map((e) => e.message).join("; ")}
-          </p>
-        )}
-        {!formError &&
-          itemErrors.length === 0 &&
-          warnings.map((w, idx) => (
-            <p key={w} id={`warn-${idx}`} className="warn" role="status">
-              ⚠ {w}
-            </p>
-          ))}
+
+        </section>
+
+        {/* условия перевозки относятся к характеру рейса — читаются до описания груза */}
+        <section className="form-step">
+          <h3 className="step-subtitle">Условия перевозки</h3>
         <label className="field" htmlFor="multi-mode">
           <input id="multi-mode" type="checkbox" checked={multiMode} onChange={(e) => onMultiMode(e.target.checked)} />
           <span className="field-label">
@@ -767,6 +554,106 @@ export const RequestForm = memo(function RequestForm({
             ))}
           </select>
         </label>
+        </section>
+
+        {/* редко нужные настройки свёрнуты: год постройки, цель, время на расчёт, повторяемость */}
+        <details className="form-more">
+          <summary>Дополнительно</summary>
+        {/* год постройки включает проверку срока службы: без него сервер не выдумывает
+            возраст и предупреждений о сроке не бывает вовсе */}
+        <label className="field">
+          <span className="field-label">
+            Год постройки вагона{" "}
+            <Hint text="Если знаете год постройки вагона — укажите: панель предупредит, когда назначенный срок службы модели истёк или осталось меньше пяти лет (РД 32 ЦВ-202, продление срока — СТО РЖД 1.09.004-2007). Без года возраст не выдумывается и предупреждений не будет." />
+          </span>
+          <input
+            aria-label="Год постройки вагона"
+            type="number"
+            min={1900}
+            max={2100}
+            value={req.wagon_build_year ?? ""}
+            onChange={(e) => {
+              // значение события читаем сразу: внутри отложенного апдейтера
+              // контролируемое поле к моменту применения уже сброшено в значение
+              // пропса, и правка уходила в запрос как undefined
+              const raw = e.target.value;
+              onChange((prev) => ({ ...prev, wagon_build_year: raw === "" ? undefined : Number(raw) }));
+            }}
+          />
+        </label>
+
+        <label className="field">
+          <span className="field-label">
+            Цель расчёта{" "}
+            <Hint text="«Максимум вместимого» — разместить как можно больше груза из списка ниже. «Вместить весь груз» — попытаться разместить весь груз; если не влезает, вернётся частичный план со списком невошедших мест." />
+          </span>
+          <select value={req.goal} onChange={(e) => onChange({ ...req, goal: e.target.value as CalcRequest["goal"] })}>
+            <option value="max_fit">Максимум вместимого груза</option>
+            <option value="fit_all">Вместить весь груз (если не влезет — частичный план)</option>
+          </select>
+        </label>
+
+        <label className="field">
+          <span className="field-label">
+            Время на расчёт, с{" "}
+            <Hint text="Сколько секунд программа может подбирать схему погрузки (от 1 до 600). Больше времени — обычно плотнее план, но дольше ждать результат." />
+          </span>
+          <input
+            type="number"
+            min={1}
+            max={600}
+            value={req.time_limit_s}
+            onChange={(e) => onChange({ ...req, time_limit_s: e.target.value === "" ? 0 : Number(e.target.value) })}
+          />
+        </label>
+
+        <label className="field">
+          <span className="field-label">
+            Повторяемость{" "}
+            <Hint text="Одинаковое число даёт одинаковую схему погрузки — удобно, чтобы повторить или сравнить расчёт. Оставьте поле пустым, если каждый раз нужен новый вариант." />
+          </span>
+          <input
+            type="number"
+            min={0}
+            max={2147483647}
+            value={req.seed ?? ""}
+            onChange={(e) => {
+              const raw = e.target.value;
+              onChange((prev) => ({ ...prev, seed: raw === "" ? undefined : Number(raw) }));
+            }}
+          />
+        </label>
+
+        </details>
+
+        {formError && (
+          <p id="form-error" className="error" role="alert">
+            {formError}
+          </p>
+        )}
+        {couplingHint && (
+          <p className="warn" role="status">
+            ⚠ {couplingHint}
+          </p>
+        )}
+        {/* предотвращение ошибок: груз, который не вместится ни в один вагон парка */}
+        {fleetErrors.map((w) => (
+          <p key={w} className="error" role="alert">
+            ⚠ {w}
+          </p>
+        ))}
+        {itemErrors.length > 0 && (
+          <p className="error" role="alert">
+            Исправьте ошибки в карточках груза ({itemErrors.length}): {itemErrors.map((e) => e.message).join("; ")}
+          </p>
+        )}
+        {!formError &&
+          itemErrors.length === 0 &&
+          warnings.map((w, idx) => (
+            <p key={w} id={`warn-${idx}`} className="warn" role="status">
+              ⚠ {w}
+            </p>
+          ))}
         <div className="form-actions sticky">
           {running ? (
             <>

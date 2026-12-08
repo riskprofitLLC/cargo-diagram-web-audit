@@ -72,7 +72,7 @@ describe("History — контракт строк под серверные но
     const auditRows = [...(auditTable?.querySelectorAll("tbody tr") ?? [])];
     expect(auditRows.length).toBe(AUDIT_ROWS.length);
 for (const row of auditRows) {
-const mono = row.querySelector("td.mono");
+const mono = row.querySelector(".mono");
 expect(mono?.getAttribute("title")).toMatch(/Номер плана \S+ — по нему сервер находит расчёт/);
 // подпись для чтения вслух — без неё скринридер прочитает голый код
 expect([...row.querySelectorAll(".sr-only")].some((s) => /номер плана/.test(s.textContent ?? ""))).toBe(true);

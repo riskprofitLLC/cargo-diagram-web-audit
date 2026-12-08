@@ -190,7 +190,7 @@ describe("NormsVerification", () => {
     expect(screen.getByText((c) => c.includes("причина не названа сервером"))).toBeInTheDocument();
   });
 
-  it("невошедшее место думкара названо родом из кода, а не сырым идентификатором", () => {
+  it("невошедшее место думпкара названо родом из кода, а не сырым идентификатором", () => {
     // приёмка зоны «думпкар», третий круг: остаток номенклатуры сервера
     // («dump-ore») уходил в протокол и на экран сверки сырым кодом
     const plan = makePlan({
@@ -391,8 +391,9 @@ describe("NormsVerification", () => {
     const row = screen.getByText("было примечание").closest("tr")!;
     expect(row).toHaveTextContent("примечание");
     expect(row).toHaveTextContent("—");
-    // факт появился только в новом плане: в «было» прочерк (50 мм есть и в основной таблице)
-    const factRow = screen.getAllByText("50 мм")[1].closest("tr")!;
+    // факт появился только в новом плане: в «было» прочерк (50 мм есть и в таблице протокола).
+    // Сравнение идёт выше пошаговой лентой экрана, поэтому строка diff — первая из найденных
+    const factRow = screen.getAllByText("50 мм")[0].closest("tr")!;
     expect(factRow).toHaveTextContent("факт");
     expect(factRow).toHaveTextContent("—");
   });
@@ -1088,7 +1089,8 @@ it("итог охвата по всем главам: «было» без про
     expect(screen.getByText(/Сначала последние:/)).toBeInTheDocument();
     // строки истории — те, что несут ФИО эксперта; порядок сверху вниз
     const rows = screen.getAllByRole("row").filter((r) => /Петров|Сидоров|Кузнецов|Николаев/.test(r.textContent ?? ""));
-    expect(rows.map((r) => r.querySelector("td.mono")?.textContent)).toEqual(["p-2", "p-3", "p-4", "p-1"]);
+    // план — первая колонка строки истории (единая таблица DataTable)
+    expect(rows.map((r) => r.querySelectorAll("td")[0]?.textContent)).toEqual(["p-2", "p-3", "p-4", "p-1"]);
   });
 
   it("динамика вердиктов по волнам считается по хронологии записи, а не по порядку показа", () => {

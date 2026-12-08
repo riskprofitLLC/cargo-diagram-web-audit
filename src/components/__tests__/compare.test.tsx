@@ -135,7 +135,7 @@ describe("ComparePanel", () => {
     await act(async () => {
       btn.click();
     });
-    await waitFor(() => expect(screen.getByText(/Крытый вагон модели 11-217.*★/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/11-217.*★/)).toBeInTheDocument());
     // звезда дублируется словом для скринридера
     expect(screen.getByText("лучшая модель")).toBeInTheDocument();
     expect(screen.getByText("20.6%")).toBeInTheDocument();
@@ -180,7 +180,7 @@ describe("ComparePanel", () => {
     await waitFor(() =>
       // обе модели вмещаются в один вагон: «вагонов нужно меньше» было бы ложным
       // выигрышем при равном числе — причина называет загрузку и крепёж
-      expect(screen.getByText(/Крытый вагон модели 11-217.*загрузка выше \(20\.6%\)/)).toBeInTheDocument(),
+      expect(screen.getByText(/11-217.*загрузка выше \(20\.6%\)/)).toBeInTheDocument(),
     );
     expect(screen.queryByText(/вагонов нужно меньше/)).toBeNull();
     expect(screen.getByText(/крепежа меньше \(24\.8 кг\)/)).toBeInTheDocument();
@@ -194,8 +194,8 @@ describe("ComparePanel", () => {
       btn.click();
     });
     // модель в таблице названа полным названием, звёздочка — рядом с ним
-    await waitFor(() => expect(screen.getByText(/Крытый вагон модели 11-217.*\u2605/)).toBeInTheDocument());
-    const best = screen.getByText(/Крытый вагон модели 11-217.*\u2605/).closest("tr");
+    await waitFor(() => expect(screen.getByText(/11-217.*\u2605/)).toBeInTheDocument());
+    const best = screen.getByText(/11-217.*\u2605/).closest("tr");
     expect(best?.className).toContain("best");
   });
 
@@ -252,7 +252,7 @@ describe("ComparePanel", () => {
     await act(async () => {
       btn.click();
     });
-    await waitFor(() => expect(screen.getByText(/Крытый вагон модели 11-217.*★/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/11-217.*★/)).toBeInTheDocument());
     expect(screen.getByText("лучшая модель")).toBeInTheDocument();
     // таблица имеет заголовки с scope
     const th = screen.getAllByRole("columnheader");

@@ -54,7 +54,8 @@ describe("CargoCatalogPanel: ветви ошибок и редкие состо�
     expect(container.textContent).not.toContain("ρ");
     // место без габаритов и массы: подпись словами, код типа — в подсказке строки
     const row = screen.getByText("типовое место без названия").closest("tr")!;
-    expect(row.querySelector("td")).toHaveAttribute("title", "no-dims");
+    // единая таблица оболочки переносит подсказку на элемент внутри ячейки
+    expect(row.querySelector("td span")).toHaveAttribute("title", "no-dims");
     expect(row.textContent).toContain("—");
     // повторный клик закрывает группу
     await act(async () => { btn.click(); });
@@ -281,7 +282,7 @@ describe("ModelCardPanel: ветви ошибок запроса", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const { container } = render(<ModelCardPanel wagonId="11-217" />);
-    await waitFor(() => expect(screen.getByText("Крытый вагон модели 11-217 (универсальный)")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("11-217 (ящики, мешки, паллеты)")).toBeInTheDocument());
     expect(container.textContent).toContain("в производстве");
     expect(screen.getByText("68")).toBeInTheDocument();
     expect(screen.getByText("13844×2764×2737")).toBeInTheDocument();
@@ -336,7 +337,7 @@ describe("ModelCardPanel: необязательные поля и пометк�
       },
     })));
     const { container } = render(<ModelCardPanel wagonId="99-000" />);
-    await waitFor(() => expect(screen.getByText("модель 99-000")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("99-000")).toBeInTheDocument());
     expect(screen.getByText("ТРЕБУЕТСЯ ИЗ ПЕРВОИСТОЧНИКА")).toBeInTheDocument();
     // tare_t отсутствует — ячейка пустая, кузов без inner_mm — прочерк
     const tareRow = screen.getByText("Масса тары, т").closest("tr")!;
@@ -355,7 +356,7 @@ describe("ModelCardPanel: необязательные поля и пометк�
       body: { ...BASE_CARD, model: { ...BASE_CARD.model, production_status: undefined } },
     })));
     const { container } = render(<ModelCardPanel wagonId="11-217" />);
-    await waitFor(() => expect(screen.getByText("Крытый вагон модели 11-217 (универсальный)")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("11-217 (ящики, мешки, паллеты)")).toBeInTheDocument());
     const status = container.querySelector(".head .muted");
     expect(status).toHaveTextContent("нет данных");
     expect(status?.getAttribute("title")).toBeNull();
@@ -372,7 +373,7 @@ describe("ModelCardPanel: необязательные поля и пометк�
       },
     })));
     const { container } = render(<ModelCardPanel wagonId="11-217" />);
-    await waitFor(() => expect(screen.getByText("Крытый вагон модели 11-217 (универсальный)")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("11-217 (ящики, мешки, паллеты)")).toBeInTheDocument());
     // статус вне словаря — не прочерк и не молчаливое «нет данных»: сервер прислал
     // код, которого панель не знает, и об этом сказано вслух (код — в подсказке)
     expect(container.querySelector(".head .muted")).toHaveTextContent("статус выпуска не расшифрован");

@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { cleanup, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { CargoItemCard } from "../CargoItemCard";
+import { RequestForm } from "../RequestForm";
+import { WAGONS } from "../../api/client";
 import type { CargoItem } from "../../api/types";
 import type { FieldError } from "../../validation";
 
@@ -347,12 +349,32 @@ describe("CargoItemCard", () => {
     expect(html).toContain("целое число больше нуля");
   });
 
-  it("форма груза пояснена словами: какие правила она выбирает", () => {
+  it("свёрнутая строка позиции называет габариты, количество и массу типа", () => {
+    // список позиций компактный: название, размеры, число мест и масса штуки
     const html = renderToStaticMarkup(
       <CargoItemCard item={ITEM} index={0} errors={[]} onChange={() => {}} onRemove={() => {}} />,
     );
+    expect(html).toContain("600 × 400 × 400 мм · 10 шт · 20 кг");
+    expect(html).toContain('aria-expanded="true"');
+  });
+
+  it("пояснение формы груза уходит с уровня шага, а не дублируется в каждой карточке", () => {
+    // абзац про правила погрузки живёт один раз на шаге «2. Груз»: при трёх
+    // позициях он встречался трижды (аудит, P1-8)
+    const req = {
+      wagon_id: "11-217", goal: "max_fit" as const, time_limit_s: 30,
+      items: [ITEM, { ...ITEM, type_id: "второй" }, { ...ITEM, type_id: "третий" }],
+    };
+    const html = renderToStaticMarkup(
+      <RequestForm req={req} wagon={WAGONS["11-217"]} serverWagons={null}
+        running={false} elapsedS={0}
+        onChange={() => {}} onSubmit={() => {}} onCancel={() => {}}
+        multiMode={false} onMultiMode={() => {}} onSubmitMulti={() => {}} />,
+    );
     expect(html).toContain("Форма груза выбирает правила погрузки и крепления");
     expect(html).toContain("глава 9");
+    // один раз на шаг, а не по копии на каждую позицию
+    expect(html.match(/Форма груза выбирает правила/g)?.length).toBe(1);
   });
 
   it("чекбокс «можно ставить сверху» и поле «Нагрузка сверху»", () => {

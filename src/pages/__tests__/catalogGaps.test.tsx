@@ -95,7 +95,7 @@ describe("Catalog — фильтры", () => {
     mockQuery(["99-999"], [], { documents: {} });
     const { Catalog: C } = await import("../Catalog");
     render(<C />);
-    expect(screen.getByText("99-999")).toBeInTheDocument();
+    expect(screen.getAllByText("99-999").length).toBeGreaterThan(0);
     // неизвестный тип — общим названием из словаря, сырой код в текст не идёт
     expect(screen.getByText(OTHER_WAGONS)).toBeInTheDocument();
     expect(screen.queryByText("other")).not.toBeInTheDocument();

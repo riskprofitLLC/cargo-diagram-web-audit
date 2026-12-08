@@ -323,7 +323,8 @@ describe("Header — клик по теме", () => {
   it("offlineCount > 0 показывает счётчик кэша, = 0 — нет", () => {
     const { unmount } = render(<Header tab="calc" onTab={vi.fn()} health="offline" offlineCount={4}
       themeMode="system" resolved="light" onTheme={vi.fn()} />);
-    expect(screen.getByText(/офлайн: 4 планов в кэше/)).toBeInTheDocument();
+    // согласование по числу: «4 плана», а не «4 планов»
+    expect(screen.getByText(/офлайн: 4 плана в кэше/)).toBeInTheDocument();
     unmount();
     render(<Header tab="calc" onTab={vi.fn()} health="offline" offlineCount={0}
       themeMode="system" resolved="light" onTheme={vi.fn()} />);

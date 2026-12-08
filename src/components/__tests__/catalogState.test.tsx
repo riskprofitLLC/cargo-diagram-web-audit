@@ -41,7 +41,7 @@ describe("CatalogStatePanel (v174)", () => {
     // открытый парк раскрыт по родам — иначе «открытый: 206» не различает платформы
     expect(line).toHaveTextContent("платформы: 87");
     expect(line).toHaveTextContent("полувагоны: 94");
-    expect(line).toHaveTextContent("думкары: 25");
+    expect(line).toHaveTextContent("думпкары: 25");
     expect(line).not.toHaveTextContent("platform:");
   });
   it("новый род открытого ПС у сервера — код как пришёл, число не теряется", async () => {

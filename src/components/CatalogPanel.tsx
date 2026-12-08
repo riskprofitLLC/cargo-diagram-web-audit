@@ -1,93 +1,125 @@
-// Панель единого каталога: вагоны в эксплуатации ↔ номенклатура грузов (v21).
-// Данные — из GET /v1/catalog; каталог составлен продуктом, клиент ничего не вносит.
+// Панель единого каталога: какие грузы принимает каждый тип вагона (v21).
+// Сводка идёт по типам вагона, но паспортные значения группы — на экране: срок
+// службы, состав выпуска и объём (котёл цистерны либо бункеры кузова) посчитаны
+// по моделям группы из того же каталога сервера. Модель, габариты,
+// грузоподъёмность, тара и база тележек остались в таблице моделей экрана
+// «Каталог» — построчный список всех моделей дважды на экране не дублируем.
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import { formatApiError } from "../api/errors";
 import type { Catalog, CatalogWagon } from "../api/types";
-import { cargoCategoryLabel, productionStatusLabel, wagonGroupLabel, wagonRowLabel } from "./labels";
+import { cargoCategoryLabel, PRODUCTION_STATUS_LABEL, wagonGroupLabel } from "./labels";
+import { Button, DataTable, EmptyState, Panel } from "./ui";
+import type { Column } from "./ui";
 
 export function groupName(w: CatalogWagon): string {
   return wagonGroupLabel(w.type, w.open_kind);
 }
 
-function dimsOf(w: CatalogWagon): string {
-  const inner = w.inner_mm;
-  const dims = inner ? [inner.length, inner.width, inner.height].filter(Boolean).join("×") : "—";
-  // объём называем тем словом, каким его называет модель: бункеры хоппера и котёл
-  // цистерны — разные части вагона (у цистерны кузова нет вовсе)
-  if (w.hopper_volume_m3) return `${dims}, ${w.hopper_volume_m3} м³`;
-  if (w.tank_volume_m3) return `${dims}, ${w.tank_volume_m3} м³`;
-  return dims;
+/** Строка сводки: тип вагона, число моделей, роды грузов и паспортные
+ *  значения группы — срок службы, состав выпуска и объём. */
+export interface GroupRow {
+  group: string;
+  count: number;
+  categories: string;
+  serviceLife: string;
+  production: string;
+  volume: string;
+}
+
+/** Диапазон опубликованных значений: одно значение — оно само, несколько — от
+ *  меньшего к большему; ни одного — null. */
+function rangeText(values: number[]): string | null {
+  if (values.length === 0) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  return min === max ? `${min}` : `${min}–${max}`;
+}
+
+/** Срок службы моделей группы: опубликованные годы диапазоном; ни одного
+ *  опубликованного значения — «не опубликовано», а не прочерк без причины. */
+export function serviceLifeText(wagons: CatalogWagon[]): string {
+  const years = wagons
+    .map((w) => w.service_life_years)
+    .filter((y): y is number => typeof y === "number" && y > 0);
+  return rangeText(years) ?? "не опубликовано";
+}
+
+/** Состав выпуска группы словами по статусам с числом моделей; код вне словаря
+ *  называем нерасшифрованным, сырой код на экран не печатаем. */
+export function productionText(wagons: CatalogWagon[]): string {
+  const counts = new Map<string, number>();
+  for (const w of wagons) {
+    const key = w.production_status ?? "unknown";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([key, n]) => `${PRODUCTION_STATUS_LABEL[key] ?? "статус не расшифрован"}: ${n}`)
+    .join(", ");
+}
+
+/** Объём группы по устройству вагона: у цистерны он принадлежит котлу, у хоппера
+ *  и думпкара — бункерам кузова; разных значений несколько — диапазоном. */
+export function volumeText(wagons: CatalogWagon[]): string {
+  const parts: string[] = [];
+  const tank = rangeText(
+    wagons.map((w) => w.tank_volume_m3).filter((v): v is number => typeof v === "number" && v > 0),
+  );
+  const hopper = rangeText(
+    wagons.map((w) => w.hopper_volume_m3).filter((v): v is number => typeof v === "number" && v > 0),
+  );
+  if (tank) parts.push(`котёл ${tank} м³`);
+  if (hopper) parts.push(`бункеры ${hopper} м³`);
+  return parts.length > 0 ? parts.join(", ") : "—";
+}
+
+/** Роды грузов группы словами; пустой список — прочерк с причиной. */
+function categoriesOf(wagons: CatalogWagon[]): string {
+  const names = new Set<string>();
+  for (const w of wagons) {
+    for (const c of w.cargo_categories) names.add(c.name || cargoCategoryLabel(c.category));
+  }
+  return names.size > 0 ? [...names].join(", ") : "—";
 }
 
 /** Чистое представление каталога (SSR-рендер в тестах, без эффектов). */
-export function CatalogView({ catalog, initialOpenGroup }: { catalog: Catalog; initialOpenGroup?: string | null }) {
-  const [openGroup, setOpenGroup] = useState<string | null>(initialOpenGroup ?? null);
+export function CatalogView({ catalog }: { catalog: Catalog }) {
   const groups = new Map<string, CatalogWagon[]>();
   for (const w of catalog.wagons) {
     const g = groupName(w);
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g)!.push(w);
   }
+  const rows: GroupRow[] = [...groups.entries()].map(([group, wagons]) => ({
+    group,
+    count: wagons.length,
+    categories: categoriesOf(wagons),
+    serviceLife: serviceLifeText(wagons),
+    production: productionText(wagons),
+    volume: volumeText(wagons),
+  }));
+  const columns: Column<GroupRow>[] = [
+    { key: "group", header: "Тип вагона", cell: (r) => r.group },
+    { key: "count", header: "Моделей", cell: (r) => r.count },
+    // род груза названием из общего словаря: сервер может отдать только код
+    // категории, а он пользователю ничего не говорит
+    { key: "cats", header: "Какие грузы принимает", cell: (r) => r.categories },
+    // паспортные значения группы по её моделям из того же каталога сервера
+    { key: "life", header: "Срок службы, лет", cell: (r) => r.serviceLife },
+    { key: "production", header: "Выпуск", cell: (r) => r.production },
+    { key: "volume", header: "Объём котла / бункеров, м³", cell: (r) => r.volume },
+  ];
   return (
-    <section className="panel catalog">
-      <div className="head">
-        <h2>Каталог вагонов и грузов</h2>
-        <span className="muted">
-          {catalog.wagons.length} моделей вагонов, колея {catalog.gauge_mm} мм
-        </span>
-      </div>
-      <div className="body pad">
-        <p className="muted">
-          Каталог составлен продуктом: по каждому вагону — какие грузы в него можно возить по правилам технических
-          условий погрузки ЦМ-943 и паспортным данным модели.
-        </p>
-        {[...groups.entries()].map(([g, wagons]) => (
-          <div key={g} className="catalog-group">
-            <button
-              type="button"
-              className="catalog-group-head"
-              aria-expanded={openGroup === g}
-              onClick={() => setOpenGroup(openGroup === g ? null : g)}
-            >
-              {g} <span className="muted">({wagons.length})</span>
-            </button>
-            {openGroup === g && (
-              <table className="catalog-table data">
-                <thead>
-                  <tr>
-                    <th scope="col">Модель</th>
-                    <th scope="col">Грузоподъёмность, т</th>
-                    <th scope="col">Размеры кузова, мм</th>
-                    {/* на узком экране скрыты (col-secondary) */}
-                    <th scope="col" className="col-secondary">Срок службы, лет</th>
-                    <th scope="col" className="col-secondary">Выпуск</th>
-                    <th scope="col">Какие грузы принимает</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {wagons.map((w) => (
-                    <tr key={w.wagon_id}>
-                      {/* модель названием из общего словаря; точный код — в подсказке */}
-                      <td title={`модель ${w.wagon_id}`}>{wagonRowLabel(w.wagon_id)}</td>
-                      <td>{w.payload_t ?? "—"}</td>
-                      <td>{dimsOf(w)}</td>
-                      <td>{w.service_life_years ?? "—"}</td>
-                      {/* статус выпуска — из общего словаря панели, те же слова, что в
-                          подборе вагона и карточке модели */}
-                      <td>{productionStatusLabel(w.production_status)}</td>
-                      {/* род груза названием из общего словаря: сервер может отдать
-                          только код категории, а он пользователю ничего не говорит */}
-                      <td>{w.cargo_categories.map((c) => c.name || cargoCategoryLabel(c.category)).join(", ") || "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        ))}
-      </div>
-    </section>
+    <Panel
+      title="Какие грузы принимает каждый тип вагона"
+      actions={<span className="muted">{catalog.wagons.length} моделей</span>}
+    >
+      <p className="muted">
+        Состав по единому каталогу сервера. Срок службы, выпуск и объём названы по моделям группы; остальные
+        паспортные данные — в таблице моделей выше.
+      </p>
+      <DataTable columns={columns} rows={rows} rowKey={(r) => r.group} />
+    </Panel>
   );
 }
 
@@ -110,52 +142,38 @@ export function CatalogPanel() {
 
   if (error) {
     return (
-      <section className="panel catalog">
-        <div className="head">
-          <h2>Каталог вагонов и грузов</h2>
-        </div>
-        <div className="body pad">
-          <p className="muted" role="alert">
-            Не удалось загрузить каталог вагонов: {error}
-          </p>
-          <button type="button" className="btn sm" onClick={load}>
-            Повторить
-          </button>
-        </div>
-      </section>
+      <Panel title="Какие грузы принимает каждый тип вагона">
+        <p className="muted" role="alert">
+          Не удалось загрузить каталог вагонов: {error}
+        </p>
+        <Button size="sm" onClick={load}>
+          Повторить
+        </Button>
+      </Panel>
     );
   }
   if (!catalog) {
     return (
-      <section className="panel catalog">
-        <div className="head">
-          <h2>Каталог вагонов и грузов</h2>
-        </div>
-        <div className="body pad">
-          <p className="muted">Загружаем каталог вагонов…</p>
-        </div>
-      </section>
+      <Panel title="Какие грузы принимает каждый тип вагона">
+        <p className="muted">Загружаем каталог вагонов…</p>
+      </Panel>
     );
   }
   // сервер ответил пустым каталогом — это не ошибка запроса, но и не результат:
   // объясняем причину и даём действие вместо пустого блока
   if (catalog.wagons.length === 0) {
     return (
-      <section className="panel catalog">
-        <div className="head">
-          <h2>Каталог вагонов и грузов</h2>
-        </div>
-        <div className="body pad">
-          <div className="empty">
-            <div className="empty-title">В каталоге пока нет моделей вагонов</div>
-            Каталог собирается из данных сервера. Если модели должны быть — нажмите «Повторить»: возможно, ответ
-            пришёл пустым из-за сбоя связи.
-            <button type="button" className="btn sm" onClick={load}>
+      <Panel title="Какие грузы принимает каждый тип вагона">
+        <EmptyState title="В каталоге пока нет моделей вагонов">
+          Каталог собирается из данных сервера. Если модели должны быть — нажмите «Повторить»: возможно, ответ
+          пришёл пустым из-за сбоя связи.
+          <div>
+            <Button size="sm" onClick={load}>
               Повторить
-            </button>
+            </Button>
           </div>
-        </div>
-      </section>
+        </EmptyState>
+      </Panel>
     );
   }
   return <CatalogView catalog={catalog} />;

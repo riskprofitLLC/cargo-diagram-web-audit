@@ -99,9 +99,11 @@ export class ApiError extends Error {
 
 /** Скачивание файла с заголовками (X-API-Key): <a href> заголовок не пришлёт → 401 (аудит, пункт 7). */
 export async function downloadFile(path: string, filename: string): Promise<void> {
+  // api.*Url уже отдают абсолютный адрес с BASE — не приклеиваем его второй раз
+  const target = /^https?:\/\//.test(path) || (BASE !== "" && path.startsWith(BASE)) ? path : BASE + path;
   let r: Response;
   try {
-    r = await fetch(BASE + path, { headers: headers() });
+    r = await fetch(target, { headers: headers() });
   } catch (e) {
     if (e instanceof TypeError) throw new ApiError(0, NETWORK_ERROR);
     throw e;
@@ -164,7 +166,7 @@ function normalizeServerModel(id: string, m: Record<string, unknown>): WagonInfo
     // массу вручную — хотя сервер его только что отдал
     hopper_volume_m3: m.hopper_volume_m3 as number | undefined,
     // объём кузова из паспорта (v40): думпкар публикует его этим полем — без
-    // переноса форма называла объём каждого думкара «не опубликован»
+    // переноса форма называла объём каждого думпкара «не опубликован»
     // производителем и просила задать массу вручную (приёмка зоны «думпкар»)
     body_volume_m3: m.body_volume_m3 as number | undefined,
     tank_volume_m3: m.tank_volume_m3 as number | undefined,

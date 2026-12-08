@@ -147,7 +147,7 @@ onSubmitMulti };
 describe("RequestForm — типовые комплекты", () => {
   it("выбор комплекта заполняет форму его местами и вагоном", async () => {
     const { onChange } = setup();
-    const select = field("Типовые комплекты") as HTMLSelectElement;
+    const select = field("Типовой комплект") as HTMLSelectElement;
     await userEvent.selectOptions(select, "coils-gondola");
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -161,7 +161,7 @@ quantity:
 
   it("под списками объяснено, что заполнено выбранным комплектом", async () => {
     setup();
-    const select = field("Типовые комплекты") as HTMLSelectElement;
+    const select = field("Типовой комплект") as HTMLSelectElement;
     await userEvent.selectOptions(select, "boxes-covered");
     const hint = await screen.findByText(/Заполнено «Ящики на паллетах — крытый вагон»:/);
     expect(hint.textContent).toMatch(/При выборе форма заполнится обоими типами мест/);
@@ -169,14 +169,14 @@ quantity:
 
   it("возврат списка к заполнителю форму не трогает", async () => {
     const { onChange } = setup();
-    const select = field("Типовые комплекты") as HTMLSelectElement;
+    const select = field("Типовой комплект") as HTMLSelectElement;
     await userEvent.selectOptions(select, "");
     expect(onChange).not.toHaveBeenCalled();
   });
 
   it("список комплектов описан словами, без кодов", () => {
     setup();
-    const select = field("Типовые комплекты") as HTMLSelectElement;
+    const select = field("Типовой комплект") as HTMLSelectElement;
     const labels = [...select.options].slice(1).map((o) => o.textContent ?? "");
     expect(labels.length).toBeGreaterThanOrEqual(3);
     for (const l of labels) expect(l).toMatch(/[А-Яа-я]/);
@@ -274,7 +274,7 @@ describe("RequestForm — грузы, пресеты, сцеп, контейне
   it("готовый груз из справочника добавляется в комплект", async () => {
     const { onChange } = setup({ items:
 [] });
-    const preset = field("Готовые грузы из справочника") as
+    const preset = field("Из справочника") as
 HTMLSelectElement;
     await userEvent.selectOptions(preset, preset.options[2].value);
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
@@ -286,7 +286,7 @@ preset.options[2].value })],
 
   it("добавленный пресет сопровождается описанием словами", async () => {
     const { onChange } = setup({ items: [] });
-    const preset = field("Готовые грузы из справочника") as HTMLSelectElement;
+    const preset = field("Из справочника") as HTMLSelectElement;
     await userEvent.selectOptions(preset, "box-600x400x400");
     expect(onChange).toHaveBeenCalled();
     // под списком — что это за груз, чем возить и какие ограничения
@@ -296,7 +296,7 @@ preset.options[2].value })],
 
   it("варианты справочника несут описание во всплывающей подсказке", () => {
     render(<RequestForm req={req()} wagon={WAGON} serverWagons={null} running={false} elapsedS={0} onChange={vi.fn()} onSubmit={vi.fn()} onCancel={vi.fn()} multiMode={false} onMultiMode={vi.fn()} onSubmitMulti={vi.fn()} />);
-    const preset = field("Готовые грузы из справочника") as HTMLSelectElement;
+    const preset = field("Из справочника") as HTMLSelectElement;
     const option = [...preset.options].find((o) => o.value === "cont-20ft-iso");
     expect(option?.title).toMatch(/платформе/);
     expect(option?.textContent).toBe("Контейнер 20 футов");
@@ -319,9 +319,9 @@ preset.options[2].value })],
     expect(new Set(names).size).toBe(names.length);
   });
 
-  it("«+ груз» подписан, что произойдёт при нажатии", () => {
+  it("«+ позиция» подписан, что произойдёт при нажатии", () => {
     setup({ items: [] });
-    const addBtn = screen.getByRole("button", { name: /\+ груз/ });
+    const addBtn = screen.getByRole("button", { name: /\+ позиция/ });
     expect(addBtn.getAttribute("title")).toContain("добавить в комплект ещё один тип груза");
   });
 
@@ -352,11 +352,11 @@ preset.options[2].value })],
     expect(warn.className).toContain("warn");
   });
 
-  it("«+ груз» добавляет пустую карточку", async () => {
+  it("«+ позиция» добавляет пустую карточку", async () => {
     const { onChange } = setup({ items:
 [] });
     await userEvent.click(screen.getByRole("button", { name:
-/\+ груз/ }));
+/\+ позиция/ }));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
       items:
 [expect.objectContaining({ type_id:
@@ -364,7 +364,7 @@ preset.options[2].value })],
     }));
   });
 
-  it("«+ груз» на цистерне сразу ставит принимаемую категорию (приёмка блока ввода)", async () => {
+  it("«+ позиция» на цистерне сразу ставит принимаемую категорию (приёмка блока ввода)", async () => {
     // приёмка: новая карточка на цистерне получала тарно-штучный груз — матрица
     // «груз → вагон» его отвергает, и пользователь видел блокирующую ошибку,
     // не введя ни одного поля. Категория по умолчанию берётся из списка модели
@@ -378,16 +378,16 @@ preset.options[2].value })],
         allowedCategories={["liquid"]}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: /\+ груз/ }));
+    await userEvent.click(screen.getByRole("button", { name: /\+ позиция/ }));
     const call = onChange.mock.calls.at(-1)?.[0] as CalcRequest | undefined;
     const added = call?.items?.at(-1);
     expect(added?.category, "категория новой карточки").toBe("liquid");
   });
 
-  it("«+ груз» без сужения списка оставляет категорию по умолчанию", async () => {
+  it("«+ позиция» без сужения списка оставляет категорию по умолчанию", async () => {
     // крытый вагон принимает тарно-штучный груз — значение по умолчанию верно
     const { onChange } = setup({ items: [] });
-    await userEvent.click(screen.getByRole("button", { name: /\+ груз/ }));
+    await userEvent.click(screen.getByRole("button", { name: /\+ позиция/ }));
     const call = onChange.mock.calls.at(-1)?.[0] as CalcRequest | undefined;
     expect(call?.items?.at(-1)?.category).toBe("tarno-shtuchny");
   });
@@ -687,11 +687,9 @@ HTMLSelectElement;
     // неизвестный тип сервера — общим названием из словаря, без сырого кода
     expect(labels).toContain(OTHER_WAGONS);
     expect(labels.some((l) => l.includes("other"))).toBe(false);
-    // модель без названия в справочнике — «модель 99-999» теми же словами, что
-    // в таблицах каталога; голый код в списке не остаётся
+    // модель без названия в справочнике — только её номер, как и в таблицах каталога
     const options = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
-    expect(options).toContain("модель 99-999");
-    expect(options).not.toContain("99-999");
+    expect(options).toContain("99-999");
   });
 
   it("вагон без name в справочнике — подпись из модели", () => {
@@ -704,7 +702,7 @@ undefined };
         multiMode={false} onMultiMode={vi.fn()} onSubmitMulti={vi.fn()}
       />,
     );
-    expect(screen.getByText(/Вагон модели 11-217/)).toBeInTheDocument();
+    expect(screen.getAllByText("11-217 (ящики, мешки, паллеты)").length).toBeGreaterThan(0);
   });
 
   it("повторяемость не задана — поле пустое", () => {

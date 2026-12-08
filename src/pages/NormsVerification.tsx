@@ -4,6 +4,7 @@
 // протокол не лезя в код и не покидая экран. Выгрузка протокола: JSON + печать.
 // Сравнение протоколов двух планов (до/после правки) — diff по проверкам.
 import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { loadOfflinePlans } from "../api/offline";
@@ -36,6 +37,9 @@ import {
   VERDICT_SHIFT_LABEL,
   type ExpertSignature,
   type HistoryDateRange,
+  type NormCheckView,
+  type ProtocolChange,
+  type ProtocolDiffRow,
   type ProtocolField,
   type SignedProtocolEntry,
 } from "./normsChecks";
@@ -50,6 +54,8 @@ import {
 import { COMPLIANCE_LABEL, GATE_STATUS_LABEL, NORMS_STATUS_LABEL, statusChip } from "../components/status";
 import { cargoNameOf, failureChip, failureReasonNote, unplacedAction, unplacedChip } from "../components/reasons";
 import { Hint } from "../components/Hint";
+import { DataTable, EmptyState, Panel } from "../components/ui";
+import type { Column } from "../components/ui";
 
 interface Props {
   plan: Plan | null;
@@ -92,6 +98,52 @@ const DIFF_FIELD_LABEL: Record<ProtocolField, string> = {
   norm_point: "пункт",
 };
 
+/** Заголовок шага экрана норм с номером; номер вне текста — подписи не меняются. */
+function StepHead({ num, title }: { num?: number; title?: string }) {
+  return (
+    <div className="norms-step-head">
+      {num !== undefined && (
+        <span className="norms-step-num" aria-hidden="true">
+          {num}
+        </span>
+      )}
+      <h3 className="step-title">{title}</h3>
+    </div>
+  );
+}
+
+/** Свёрнутый блок экрана норм: заголовок с номером на виду, тело раскрывается по запросу.
+ * Тело остаётся в DOM — протокол на бумаге печатается целиком (print.css его раскрывает). */
+function NormsFold({
+  num,
+  title,
+  open,
+  onToggle,
+  children,
+}: {
+  num?: number;
+  title?: string;
+  open?: boolean;
+  onToggle?: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <section className={`norms-fold${open ? " open" : ""}`}>
+      <div className="norms-fold-head">
+        <StepHead num={num} title={title} />
+        <button
+          type="button"
+          className="btn ghost sm norms-fold-toggle"
+          aria-expanded={open}
+          onClick={onToggle}
+        >
+          {open ? "Свернуть" : "Раскрыть"}
+        </button>
+      </div>
+      <div className={`norms-fold-body${open ? "" : " collapsed"}`}>{children}</div>
+    </section>
+  );
+}
 export function NormsVerification({ plan, onOpenCalc }: Props) {
   // редакция ТУ ЦМ-943 из /v1/norms/revisions — фолбэк для проверок без своей редакции
   const revisionsQ = useQuery({ queryKey: ["revisions"], queryFn: () => api.revisions() });
@@ -118,6 +170,9 @@ export function NormsVerification({ plan, onOpenCalc }: Props) {
   const [history, setHistory] = useState<SignedProtocolEntry[]>(() => loadSignedHistory());
   // отбор истории по диапазону дат подписи: эксперт оставляет период разбора
   const [range, setRange] = useState<HistoryDateRange>({ from: "", to: "" });
+  // чек-лист §11 и история протоколов свёрнуты по умолчанию: эксперт открывает их по запросу
+  const [openChecklist, setOpenChecklist] = useState(false);
+  const [openHistory, setOpenHistory] = useState(false);
   // показываем сначала последние протоколы; динамика и выгрузка считаются по хронологии записи
   const shownHistory = useMemo(() => sortSignedHistory(filterHistoryByDateRange(history, range)), [history, range]);
   // период задан — есть что сбрасывать и над чем показывать счётчик отобранного
@@ -194,20 +249,35 @@ export function NormsVerification({ plan, onOpenCalc }: Props) {
     return (
       <div className="workspace">
         <div className="empty center">
-          <div className="empty-title">План ещё не рассчитан — не с чем сверяться с нормативом</div>
-          <div className="muted">
-            Сначала постройте схему погрузки на вкладке «Расчёт» или откройте сохранённый план в «Истории».
-          </div>
-          <button className="btn" onClick={onOpenCalc}>
-            К расчёту
-          </button>
+          <EmptyState title="План ещё не рассчитан — не с чем сверяться с нормативом">
+            <div className="muted">
+              Сначала постройте схему погрузки на вкладке «Расчёт» или откройте сохранённый план в «Истории».
+            </div>
+            <p className="norms-toolbar">
+              <button className="btn" onClick={onOpenCalc}>
+                К расчёту
+              </button>
+            </p>
+          </EmptyState>
         </div>
       </div>
     );
   }
 
-  // итоговый вердикт по схеме — автоматический подсчёт по результатам пунктов (план уже не null)
+  // итоговый вердикт по схеме — автоматический подсчет по результатам пунктов (план уже не null)
   const verdict = verdictOf(plan);
+
+  // номера шагов по фактическому составу экрана: без нарушений или без
+  // невошедших мест дырки в нумерации не появляется
+  const hasViolations = plan.failure_reason.length >  0;
+  const hasUnplaced = plan.unplaced.length >  0;
+  const stepVerdict =  1;
+  const stepViolations = hasViolations ? stepVerdict +  1 : undefined;
+  const stepUnplaced = hasUnplaced ? stepVerdict + (hasViolations ?  2 :  1) : undefined;
+  const stepCompare = stepVerdict + (hasViolations ?  1 :  0) + (hasUnplaced ?  1 :  0) +  1;
+  const stepChecks = stepCompare +  1;
+  const stepChecklist = stepChecks +  1;
+  const stepHistory = stepChecklist +  1;
 
   // срез состояния проекта и чек-лист §11 — общие для пакета экспертизы и показа на экране
   const statusSnap = statusSnapshotOf(stateQ.data, revisionsQ.data, gapsQ.data, auditRows[0]);
@@ -307,6 +377,53 @@ export function NormsVerification({ plan, onOpenCalc }: Props) {
     URL.revokeObjectURL(url);
   };
 
+  // колонки таблиц экрана описываем данными единой базой DataTable
+  const checkColumns: Column<NormCheckView>[] = [
+    { key: "title", header: "Проверка", cell: (v) => <span title={v.titleHint}>{v.title}</span> },
+    {
+      key: "point",
+      header: "Пункт норматива (цитата)",
+      // цитата на первоисточник в каждой строке: документ + редакция + пункт
+      cell: (v) => <span title={v.normPoint}>{citationText(v.normPoint, v.edition) ?? v.normPoint ?? "—"}</span>,
+    },
+    {
+      key: "fact",
+      header: "Факт",
+      cell: (v) => (
+        <>
+          {v.fact ?? "—"}
+          {v.inputs && <div className="muted small">входные: {v.inputs}</div>}
+        </>
+      ),
+    },
+    { key: "limit", header: "Порог (допуск)", cell: (v) => v.limit ?? "—" },
+    {
+      key: "status",
+      header: "Результат",
+      cell: (v) => <span title={v.statusHint}>{v.status ?? "трассировка формулы"}</span>,
+    },
+    { key: "note", header: "Примечание", cell: (v) => v.note ?? "—" },
+  ];
+  const historyColumns: Column<SignedProtocolEntry>[] = [
+    { key: "plan", header: "План", cell: (h) => <span className="mono">{h.plan_id}</span> },
+    { key: "wagon", header: "Вагон", cell: (h) => <span className="mono">{h.wagon_id}</span> },
+    {
+      key: "verdict",
+      header: "Вердикт",
+      cell: (h) => VERDICT_LABEL[h.verdict as keyof typeof VERDICT_LABEL] ?? h.verdict,
+    },
+    { key: "expert", header: "Эксперт", cell: (h) => h.expert },
+    { key: "date", header: "Дата", cell: (h) => h.date },
+  ];
+  // строка diff — пара «проверка + изменение поля»; плоский список для единой таблицы
+  const diffColumns: Column<{ row: ProtocolDiffRow; change: ProtocolChange }>[] = [
+    { key: "check", header: "Проверка", cell: (x) => x.row.title },
+    { key: "field", header: "Поле", cell: (x) => DIFF_FIELD_LABEL[x.change.field] },
+    { key: "before", header: "Было", cell: (x) => x.change.before ?? "—" },
+    { key: "after", header: "Стало", cell: (x) => x.change.after ?? "—" },
+    { key: "why", header: "Почему", cell: (x) => rowReason(x.row, compare?.reasons ?? []) },
+  ];
+
   return (
     <div className="workspace">
       {/* на бумаге шапка приложения скрыта — у протокола свой заголовок листа */}
@@ -315,14 +432,19 @@ export function NormsVerification({ plan, onOpenCalc }: Props) {
         вердикт: {verdict.label} · эксперт: {signature.expert.trim() !== "" ? signature.expert : "________________"} ·
         дата подписи: {signature.date}
       </div>
-      <section className="panel norms-verification" aria-label="Сверка схемы погрузки с нормативом">
-        <div className="head">
-          <h2>Сверка схемы погрузки с нормативом</h2>
+      <Panel
+        className="norms-verification"
+        title="Сверка схемы погрузки с нормативом"
+        actions={
           <span className="muted">
-            план <span className="mono">{plan.plan_id}</span> · вагон <span className="mono">{plan.wagon_id}</span>
+            план <span className="mono">{plan.plan_id}</span> · вагон{" "}
+            <span className="mono">{plan.wagon_id}</span>
           </span>
-        </div>
-        <div className="body pad">
+        }
+      >
+        {/* шаг 1 — вердикт сверки: то, чем эксперт подписывает протокол */}
+        <section className="form-step norms-step" aria-label="Вердикт сверки">
+          <StepHead num={stepVerdict} title="Вердикт сверки" />
           <p>
             {/* статусы гейтов и норм — словами через общие словари, коды — в подсказках */}
             <span className="chip" title={`гейт 1: ${plan.gate1_status}`}>
@@ -379,200 +501,49 @@ export function NormsVerification({ plan, onOpenCalc }: Props) {
               />
             </label>
           </p>
-          <h3>Чек-лист экспертизы §11</h3>
-          <ul>
-            {checklist.map((c) => (
-              <li key={c.item}>
-                <span className="chip" title={c.artifact}>
-                  {c.status === "ready" ? "готово" : "ожидает"}
-                </span>{" "}
-                {c.item} — {c.artifact}. <span className="muted small">{c.note}</span>
-                {/* цитата на первоисточник в каждом пункте чек-листа: документ + редакция + пункт ТУ */}
-                <div className="muted small">Первоисточник: {c.citation}</div>
-              </li>
-            ))}
-          </ul>
-          <h3>История подписанных протоколов</h3>
-          <p className="muted small">
-            Сначала последние: по дате подписи свежее выше, при равной дате — худший вердикт выше.
-          </p>
-          {/* отбор истории по диапазону дат подписи: эксперт оставляет период разбора */}
-          <p className="norms-toolbar">
-            <label>
-              Дата подписи с{" "}
-              <input
-                aria-label="Дата истории с"
-                type="date"
-                value={range.from}
-                onChange={(e) => setRange((prev) => ({ ...prev, from: e.target.value }))}
-              />
-            </label>{" "}
-            <label>
-              по{" "}
-              <input
-                aria-label="Дата истории по"
-                type="date"
-                value={range.to}
-                onChange={(e) => setRange((prev) => ({ ...prev, to: e.target.value }))}
-              />
-            </label>{" "}
-            {rangeActive && (
-              <button className="btn ghost" onClick={() => setRange({ from: "", to: "" })}>
-                Сбросить период
-              </button>
-            )}
-          </p>
-          {history.length > 0 && (
-            <p className="muted small">
-              Показано {shownHistory.length} из {history.length} протоколов
-              {rangeActive ? " за выбранный период" : ""}.
-            </p>
-          )}
-          <p className="norms-toolbar">
-            <button className="btn ghost" onClick={downloadHistory} disabled={history.length === 0}>
-              Скачать историю протоколов (JSON)
-            </button>
-          </p>
-          {history.length === 0 && (
-            <p className="muted">Подписанных протоколов пока нет — подпишите текущий, и он появится здесь.</p>
-          )}
-          {history.length > 0 && shownHistory.length === 0 && (
-            <p className="muted">За выбранный период протоколов нет — измените даты или сбросьте период.</p>
-          )}
-          {shownHistory.length > 0 && (
-            <table className="data">
-              <thead>
-                <tr>
-                  <th scope="col">План</th>
-                  <th scope="col">Вагон</th>
-                  <th scope="col">Вердикт</th>
-                  <th scope="col">Эксперт</th>
-                  <th scope="col">Дата</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shownHistory.map((h, i) => (
-                  <tr key={`${h.plan_id}:${h.at}:${i}`}>
-                    <td className="mono">{h.plan_id}</td>
-                    <td className="mono">{h.wagon_id}</td>
-                    <td>{VERDICT_LABEL[h.verdict as keyof typeof VERDICT_LABEL] ?? h.verdict}</td>
-                    <td>{h.expert}</td>
-                    <td>{h.date}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {history.length >= 2 ? (
-            <div>
-              <h4>Динамика вердиктов по волнам</h4>
-              <ul>
-                {trend.map((s, i) => (
-                  <li key={`${s.from.plan_id}→${s.to.plan_id}:${i}`}>
-                    <span className="mono">{s.from.plan_id}</span> (
-                    {VERDICT_LABEL[s.from.verdict as keyof typeof VERDICT_LABEL] ?? s.from.verdict}) →{" "}
-                    <span className="mono">{s.to.plan_id}</span> (
-                    {VERDICT_LABEL[s.to.verdict as keyof typeof VERDICT_LABEL] ?? s.to.verdict}):{" "}
-                    <b>{VERDICT_SHIFT_LABEL[s.direction]}</b>
-                    {s.changed_count > 0 && (
-                      <span>
-                        {" "}
-                        · изменилось пунктов: {s.changed_count}
-                        {Object.keys(s.chapters).length > 0 && (
-                          <span>
-                            {" "}
-                            (по главам:{" "}
-                            {Object.entries(s.chapters)
-                              .map(([ch, n]) => `${ch} — ${n}`)
-                              .join("; ")}
-                            )
-                          </span>
-                        )}
-                        {": "}
-                        {s.changed.map((c) => `${c.check}: ${c.before} → ${c.after}`).join("; ")}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            history.length === 1 && (
-              <p className="muted">Нужен минимум второй подписанный протокол, чтобы видеть динамику вердиктов.</p>
-            )
-          )}
-          {views.length > 0 ? (
-            <table className="data">
-              <thead>
-                <tr>
-                  <th scope="col">Проверка</th>
-                  <th scope="col">Пункт норматива (цитата)</th>
-                  <th scope="col">Факт</th>
-                  <th scope="col">Порог (допуск)</th>
-                  <th scope="col">Результат</th>
-                  <th scope="col">Примечание</th>
-                </tr>
-              </thead>
-              <tbody>
-                {views.map((v) => (
-                  <tr key={v.key}>
-                    <td title={v.titleHint}>{v.title}</td>
-                    <td title={v.normPoint}>
-                      {/* цитата на первоисточник в каждой строке: документ + редакция + пункт */}
-                      {citationText(v.normPoint, v.edition) ?? v.normPoint ?? "—"}
-                    </td>
-                    <td>
-                      {v.fact ?? "—"}
-                      {v.inputs && <div className="muted small">входные: {v.inputs}</div>}
-                    </td>
-                    <td>{v.limit ?? "—"}</td>
-                    <td title={v.statusHint}>{v.status ?? "трассировка формулы"}</td>
-                    <td>{v.note ?? "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="muted">Сервер не передал поштучных проверок для этого плана.</p>
-          )}
-          {plan.failure_reason.length > 0 && (
-            <>
-              <h3>Нарушения (блокируют выдачу плана)</h3>
-              <ul>
-                {plan.failure_reason.map((f) => {
-                  // причина отказа словами (v298): код говорит ЧТО не так, reason — ПОЧЕМУ
-                  const note = failureReasonNote(f.reason);
-                  return (
-                    <li key={f.code} title={f.code}>
-                      {failureChip(f.code).text}
-                      {f.value !== undefined && f.value !== null ? ` — значение: ${f.value}` : ""}
-                      {note && <div className="muted small">Причина: {note}</div>}
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
-          )}
+        </section>
 
-          {/* невошедшие места: протокол и пакет §11 несут их списком (v127), но на
-              экране сверки эксперт видел только вердикт «принята с замечаниями» —
-              подписывать протокол, не видя, что именно не поместилось, нельзя */}
-          {plan.unplaced.length > 0 && (
-            <>
-              <h3>Не вошло (не поместилось)</h3>
-              <ul>
-                {plan.unplaced.map((u, i) => (
-                  <li key={i} title={u.reason ?? ""}>
-                    <b title={u.type_id}>{cargoNameOf(u.type_id)}</b>: {u.quantity} шт — {unplacedChip(u.reason).text}
-                    {/* причина названа — рядом практический шаг, что изменить */}
-                    <span className="muted small"> Что сделать: {unplacedAction(u.reason)}</span>
+        {/* шаг 2 — нарушения: то, что блокирует выдачу плана */}
+        {plan.failure_reason.length > 0 && (
+          <section className="form-step norms-step" aria-label="Нарушения">
+            <StepHead num={stepViolations} title="Нарушения (блокируют выдачу плана)" />
+            <ul>
+              {plan.failure_reason.map((f) => {
+                // причина отказа словами (v298): код говорит ЧТО не так, reason — ПОЧЕМУ
+                const note = failureReasonNote(f.reason);
+                return (
+                  <li key={f.code} title={f.code}>
+                    {failureChip(f.code).text}
+                    {f.value !== undefined && f.value !== null ? ` — значение: ${f.value}` : ""}
+                    {note && <div className="muted small">Причина: {note}</div>}
                   </li>
-                ))}
-              </ul>
-            </>
-          )}
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
-          <h3>Сравнение протоколов (до/после правки)</h3>
+        {/* шаг 3 — невошедшие места: протокол и пакет §11 несут их списком (v127), но на
+            экране сверки эксперт видел только вердикт «принята с замечаниями» —
+            подписывать протокол, не видя, что именно не поместилось, нельзя */}
+        {plan.unplaced.length > 0 && (
+          <section className="form-step norms-step" aria-label="Не вошло">
+            <StepHead num={stepUnplaced} title="Не вошло (не поместилось)" />
+            <ul>
+              {plan.unplaced.map((u, i) => (
+                <li key={i} title={u.reason ?? ""}>
+                  <b title={u.type_id}>{cargoNameOf(u.type_id)}</b>: {u.quantity} шт — {unplacedChip(u.reason).text}
+                  {/* причина названа — рядом практический шаг, что изменить */}
+                  <span className="muted small"> Что сделать: {unplacedAction(u.reason)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* шаг 4 — сравнение протоколов двух планов: что дала правка */}
+        <section className="form-step norms-step" aria-label="Сравнение протоколов">
+          <StepHead num={stepCompare} title="Сравнение протоколов (до/после правки)" />
           {compareOptions.length > 0 ? (
             <p className="norms-toolbar">
               <label>
@@ -597,7 +568,7 @@ export function NormsVerification({ plan, onOpenCalc }: Props) {
               </label>
             </p>
           ) : (
-            <p className="muted">Других планов пока нет — сравним, когда появится второй расчёт.</p>
+            <EmptyState title="Других планов пока нет — сравним, когда появится второй расчёт." />
           )}
           {compareSel && otherQ.isPending && <p className="muted">Загрузка второго плана…</p>}
           {compareSel && otherQ.isError && (
@@ -610,7 +581,7 @@ export function NormsVerification({ plan, onOpenCalc }: Props) {
               <p>
                 Было: <span className="mono">{compare.diff.before_plan}</span> → стало:{" "}
                 <span className="mono">{compare.diff.after_plan}</span> · изменено проверок: {compare.diff.rows.length},
-                только в «было»: {compare.diff.only_before.length}, только в «стало": {compare.diff.only_after.length}
+                только в «было»: {compare.diff.only_before.length}, только в «стало»: {compare.diff.only_after.length}
               </p>
               {/* сводка сравнения одной карточкой — тот же состав, что уходит в
                   пакет §11 полем compare_summary */}
@@ -822,32 +793,13 @@ export function NormsVerification({ plan, onOpenCalc }: Props) {
                 <p className="muted">Входные параметры планов совпадают — различия только в результате расчёта.</p>
               )}
               {compare.diff.rows.length > 0 ? (
-                <table className="data">
-                  <thead>
-                    <tr>
-                      <th scope="col">Проверка</th>
-                      <th scope="col">Поле</th>
-                      <th scope="col">Было</th>
-                      <th scope="col">Стало</th>
-                      <th scope="col">Почему</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {compare.diff.rows.map((r) =>
-                      r.changes.map((ch) => (
-                        <tr key={`${r.check}:${ch.field}`}>
-                          <td>{r.title}</td>
-                          <td>{DIFF_FIELD_LABEL[ch.field]}</td>
-                          <td>{ch.before ?? "—"}</td>
-                          <td>{ch.after ?? "—"}</td>
-                          <td>{rowReason(r, compare.reasons)}</td>
-                        </tr>
-                      )),
-                    )}
-                  </tbody>
-                </table>
+                <DataTable
+                  columns={diffColumns}
+                  rows={compare.diff.rows.flatMap((r) => r.changes.map((change) => ({ row: r, change })))}
+                  rowKey={(x) => `${x.row.check}:${x.change.field}`}
+                />
               ) : (
-                <p className="muted">Проверки не изменились.</p>
+                <EmptyState title="Проверки не изменились." />
               )}
               {compare.diff.only_before.length > 0 && (
                 <p className="muted small">Только в «было»: {compare.diff.only_before.join(", ")}</p>
@@ -857,8 +809,139 @@ export function NormsVerification({ plan, onOpenCalc }: Props) {
               )}
             </div>
           )}
-        </div>
-      </section>
+        </section>
+        {/* поштучные проверки протокола: факт, порог, результат и цитата в каждой строке */}
+        <section className="form-step norms-step" aria-label="Проверки протокола">
+          <StepHead num={stepChecks} title="Проверки протокола" />
+          {views.length > 0 ? (
+            <DataTable columns={checkColumns} rows={views} rowKey={(v) => v.key} />
+          ) : (
+            <EmptyState title="Сервер не передал поштучных проверок для этого плана." />
+          )}
+        </section>
+
+        {/* чек-лист §11 свёрнут по умолчанию: эксперт раскрывает его по запросу */}
+        <NormsFold
+          num={stepChecklist}
+          title="Чек-лист экспертизы §11"
+          open={openChecklist}
+          onToggle={() => setOpenChecklist((v) => !v)}
+        >
+          <ul>
+            {checklist.map((c) => (
+              <li key={c.item}>
+                <span className="chip" title={c.artifact}>
+                  {c.status === "ready" ? "готово" : "ожидает"}
+                </span>{" "}
+                {c.item} — {c.artifact}. <span className="muted small">{c.note}</span>
+                {/* цитата на первоисточник в каждом пункте чек-листа: документ + редакция + пункт ТУ */}
+                <div className="muted small">Первоисточник: {c.citation}</div>
+              </li>
+            ))}
+          </ul>
+        </NormsFold>
+
+        {/* история подписанных протоколов свёрнута по умолчанию: раскрывается по запросу */}
+        <NormsFold
+          num={stepHistory}
+          title="История подписанных протоколов"
+          open={openHistory}
+          onToggle={() => setOpenHistory((v) => !v)}
+        >
+          <p className="muted small">
+            Сначала последние: по дате подписи свежее выше, при равной дате — худший вердикт выше.
+          </p>
+          {/* отбор истории по диапазону дат подписи: эксперт оставляет период разбора */}
+          <p className="norms-toolbar">
+            <label>
+              Дата подписи с{" "}
+              <input
+                aria-label="Дата истории с"
+                type="date"
+                value={range.from}
+                onChange={(e) => setRange((prev) => ({ ...prev, from: e.target.value }))}
+              />
+            </label>{" "}
+            <label>
+              по{" "}
+              <input
+                aria-label="Дата истории по"
+                type="date"
+                value={range.to}
+                onChange={(e) => setRange((prev) => ({ ...prev, to: e.target.value }))}
+              />
+            </label>{" "}
+            {rangeActive && (
+              <button className="btn ghost" onClick={() => setRange({ from: "", to: "" })}>
+                Сбросить период
+              </button>
+            )}
+          </p>
+          {history.length > 0 && (
+            <p className="muted small">
+              Показано {shownHistory.length} из {history.length} протоколов
+              {rangeActive ? " за выбранный период" : ""}.
+            </p>
+          )}
+          <p className="norms-toolbar">
+            <button className="btn ghost" onClick={downloadHistory} disabled={history.length === 0}>
+              Скачать историю протоколов (JSON)
+            </button>
+          </p>
+          {history.length === 0 && (
+            <EmptyState title="Подписанных протоколов пока нет — подпишите текущий, и он появится здесь." />
+          )}
+          {history.length > 0 && shownHistory.length === 0 && (
+            <EmptyState title="За выбранный период протоколов нет — измените даты или сбросьте период." />
+          )}
+          {shownHistory.length > 0 && (
+            <DataTable
+              columns={historyColumns}
+              rows={shownHistory}
+              rowKey={(h, i) => `${h.plan_id}:${h.at}:${i}`}
+            />
+          )}
+          {history.length >= 2 ? (
+            <div>
+              <h4>Динамика вердиктов по волнам</h4>
+              <ul>
+                {trend.map((s, i) => (
+                  <li key={`${s.from.plan_id}→${s.to.plan_id}:${i}`}>
+                    <span className="mono">{s.from.plan_id}</span> (
+                    {VERDICT_LABEL[s.from.verdict as keyof typeof VERDICT_LABEL] ?? s.from.verdict}) →{" "}
+                    <span className="mono">{s.to.plan_id}</span> (
+                    {VERDICT_LABEL[s.to.verdict as keyof typeof VERDICT_LABEL] ?? s.to.verdict}):{" "}
+                    <b>{VERDICT_SHIFT_LABEL[s.direction]}</b>
+                    {s.changed_count > 0 && (
+                      <span>
+                        {" "}
+                        · изменилось пунктов: {s.changed_count}
+                        {Object.keys(s.chapters).length > 0 && (
+                          <span>
+                            {" "}
+                            (по главам:{" "}
+                            {Object.entries(s.chapters)
+                              .map(([ch, n]) => `${ch} — ${n}`)
+                              .join("; ")}
+                            )
+                          </span>
+                        )}
+                        {": "}
+                        {s.changed.map((c) => `${c.check}: ${c.before} → ${c.after}`).join("; ")}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            history.length === 1 && (
+              <p className="muted">Нужен минимум второй подписанный протокол, чтобы видеть динамику вердиктов.</p>
+            )
+          )}
+        </NormsFold>
+
+      </Panel>
     </div>
   );
 }

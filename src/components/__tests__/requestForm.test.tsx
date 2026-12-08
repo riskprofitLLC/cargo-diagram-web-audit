@@ -27,7 +27,7 @@ describe("RequestForm: патч формы груза одним вызовом 
         stackable: true, max_load_on_top: 200, kind: "box", category: "dumpcar", allowed_orientations: ["xyz"] }],
     };
     const dumpcar: WagonInfo = {
-      wagon_id: "31-673", name: "Думкар модели 31-673", type: "open", open_kind: "dumpcar",
+      wagon_id: "31-673", name: "Думпкар модели 31-673", type: "open", open_kind: "dumpcar",
       inner: { length: 12000, width: 3200 }, payload_t: 70,
     };
     render(
@@ -414,9 +414,9 @@ describe("RequestForm", () => {
     expect(html).toContain("назначенный срок службы модели");
   });
 
-  it("подсказка списка вагонов не обещает названия каждой модели", () => {
-    // парк сервера шире справочника клиента: у части моделей полного названия
-    // нет — подсказка говорит, что реально показывает список
+  it("подсказка списка вагонов называет формат подписи", () => {
+    // список показывает номер модели и груз в скобках — подсказка говорит,
+    // что реально видно в списке
     const html = renderToStaticMarkup(
       <RequestForm
         req={REQ} wagon={WAGON} serverWagons={null}
@@ -425,12 +425,11 @@ describe("RequestForm", () => {
         multiMode={false} onMultiMode={noop} onSubmitMulti={noop}
       />
     );
-    expect(html).toContain("у моделей из справочника указано полное название");
-    expect(html).toContain("у остальных — номер модели");
-    expect(html).not.toContain("у каждой модели указано полное название");
+    expect(html).toContain("номер и груз в скобках");
+    expect(html).not.toContain("полное название");
   });
 
-  it("модель вне справочника названа «модель NNN», как в таблицах каталога", () => {
+  it("подпись модели в списке: номер и груз в скобках", () => {
     const html = renderToStaticMarkup(
       <RequestForm
         req={{ ...REQ, wagon_id: "99-999" }} wagon={{ ...WAGON, wagon_id: "99-999", name: undefined }}
@@ -440,9 +439,9 @@ describe("RequestForm", () => {
         multiMode={false} onMultiMode={noop} onSubmitMulti={noop}
       />
     );
-    // модель из справочника — с названием, вне справочника — «модель 99-999»,
-    // голый код в списке не остаётся
-    expect(html).toContain("11-217 — Крытый вагон модели 11-217");
-    expect(html).toContain("модель 99-999");
+    // модель из справочника — короткой подписью с грузом, вне справочника —
+    // только номер; голый код без подписи в списке не остаётся
+    expect(html).toContain("11-217 (ящики, мешки, паллеты)");
+    expect(html).toContain("99-999");
   });
 });

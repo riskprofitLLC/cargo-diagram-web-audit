@@ -95,7 +95,7 @@ export const OPEN_KIND_LABEL: Record<string, string> = {
 export const OPEN_KIND_SUMMARY_LABEL: Record<string, string> = {
   platform: "платформы",
   gondola: "полувагоны",
-  dumpcar: "думкары",
+  dumpcar: "думпкары",
 };
 
 /** Вид вагона по типу и уточнению из каталога; неизвестное — прочерк. */
@@ -158,7 +158,7 @@ export const CARGO_CATEGORY_LABEL: Record<string, string> = {
   long: "Длинномеры и сцепы",
   liquid: "Наливные грузы",
   bulk: "Насыпные грузы",
-  dumpcar: "Кусковые и сыпучие грузы думкара",
+  dumpcar: "Кусковые и сыпучие грузы думпкара",
   container_inner: "Грузы внутри контейнера",
 };
 
@@ -228,41 +228,183 @@ export const WAGON_GROUP_SUMMARY_LABEL: Record<string, string> = {
   hopper: "хопперы",
 };
 
-/** Название модели вагона для панелей сравнения и рекомендаций: полное название,
- * а без него — «модель NNN-NNN». Голый идентификатор в тексте причины
- * («Сравнимая модель одна — a») пользователю ничего не говорит. */
-export function wagonModelLabel(id?: string | null, name?: string | null): string {
-  const title = name?.trim();
-  if (title) return title;
-  if (!id) return "модель не указана";
-  // без названия из ответа: ищем модель в справочнике панели по ТОЧНОМУ номеру.
-  // Варианты номера («13-9004М» против «13-9004», «11-К-001» против «11-К001») —
-  // это РАЗНЫЕ модели с разной грузоподъёмностью (40/65 т и 63/68 т по сид-файлам
-  // сервера): заимствованное имя соседа выдавало одну модель за другую
+/** Типовой набор грузов по типу вагона: берём, когда название модели груза не называет. */
+export const WAGON_TYPE_CARGO: Record<string, string> = {
+  covered: "ящики, мешки, паллеты",
+  platform: "контейнеры, техника",
+  gondola: "уголь, щебень, руда",
+  dumpcar: "щебень, руда, камень",
+  tank: "нефтепродукты, химия",
+  hopper: "зерно, щебень, цемент",
+};
+
+/** Оценочные уточнения названий («универсальный», «8-осная»): в подписи их нет. */
+const CARGO_QUALIFIER: RegExp[] = [
+ /универсальн\w*/gi,
+ /больш\w*\s+объ[её]м\w*/gi,
+ /объ[её]м\w*\s+\d+[\d.,–—\- ]*м³/gi,
+ /уширенн\w*\s+дверн\w*\s+про[её]м\w*/gi,
+ /\d+\s*[-–]?\s*осев\w*/gi,
+ /высо(?:кий|кая|кое|кие)/gi,
+ /низк\w+\s+пол/gi,
+ /удлин[ея][нн]\w*/gi,
+ /л[еэ][гг]к\w+/gi,
+ /широк\w+/gi,
+];
+
+/** Родительные формы частых грузов — именительный в подписи («цемента» → «цемент»). */
+export const CARGO_NOUN_FORM: Record<string, string> = {
+  цемента: "цемент", цементу: "цемент", цементом: "цемент", цементе: "цемент",
+  зерна: "зерно", зерну: "зерно", зерном: "зерно", зерне: "зерно",
+  угля: "уголь", углю: "уголь", углем: "уголь", углём: "уголь", угле: "уголь",
+  щебня: "щебень", щебню: "щебень", щебнем: "щебень", щебнём: "щебень",
+  руды: "руда", руде: "руда", руду: "руда", рудой: "руда",
+  камня: "камень", камню: "камень", камнем: "камень",
+  песка: "песок", песку: "песок", песком: "песок",
+  гравия: "гравий", гравию: "гравий", гравием: "гравий",
+  удобрений: "удобрения", удобрениям: "удобрения",
+  нефтепродуктов: "нефтепродукты", нефтепродуктам: "нефтепродукты", нефтепродуктами: "нефтепродукты",
+  контейнеров: "контейнеры", контейнерам: "контейнеры", контейнерами: "контейнеры",
+  техники: "техника", технике: "техника", технику: "техника", техникой: "техника",
+  грузов: "грузы", грузам: "грузы", грузами: "грузы",
+  материалов: "материалы", изделий: "изделия", продуктов: "продукты", отходов: "отходы",
+};
+/** Номер модели подписью дословно как в данных, со всеми дефисами («11-715», «15-871-6»). */
+export function wagonNumberText(id?: string | null): string {
+  return id ?? "";
+}
+
+/** Границы грузового словосочетания в названии: «модели», номер модели и скобки его кончают. */
+const CARGO_STOP = /(?<![А-Яа-яЁёA-Za-z])модел|\d+\s*[-–]\s*\d+|\)/;
+
+/** Прилагательное рядом с грузом — именительным падежом («светлых» → «светлые»). */
+function adjForm(word: string): string {
+  return word
+    .replace(/([а-яё])(ых|их)$/i, (_m, stem: string, end: string) => `${stem}${end === "ых" ? "ые" : "ие"}`)
+    .replace(/([а-яё])ой$/i, "$1ая")
+    .replace(/([а-яё])ей$/i, "$1яя");
+}
+
+/** Одно наименование груза: без оценочных уточнений и в именительном падеже. */
+function cleanCargoItem(part: string): string {
+  let out = part;
+  for (const re of CARGO_QUALIFIER) out = out.replace(re, " ");
+  const words = out.split(" ").filter(Boolean);
+  // последнее слово — само наименование груза (существительное), перед ним прилагательные
+  const lastIdx = words.length -  1;
+  out = words.map((w, i) => (i === lastIdx ? CARGO_NOUN_FORM[w.toLowerCase()] ?? w : adjForm(w))).join(" ");
+  return out.replace(/^[\s,—–-]+/, "").replace(/[\s,—–-]+$/, "").replace(/\s{2,}/g, " ").trim();
+}
+
+/** Наименования груза из словосочетания: запятая и союз «и» разделяют, не больше трёх. */
+function splitCargoItems(phrase: string): string[] {
+  return phrase
+    .split(/,|(?<![А-Яа-яЁёA-Za-z])и(?![А-Яа-яЁёA-Za-z])/)
+    .map((part) => cleanCargoItem(part))
+    .filter((item) => item && /[А-Яа-яЁё]{2}/.test(item));
+}
+
+/** Груз из названия модели: словосочетание после «для», в том числе внутри скобок. */
+export function cargoItemsFromName(raw?: string | null): string[] {
+  const text = (raw ?? "").trim();
+  if (!text) return [];
+  const marks = [...text.matchAll(/(?<![А-Яа-яЁёA-Za-z])для(?![А-Яа-яЁёA-Za-z])/g)];
+  for (let i = marks.length - 1; i >=  0; i--) {
+    const start = marks[i].index! + marks[i][0].length;
+    const tail = text.slice(start);
+    const stopAt = CARGO_STOP.exec(tail);
+    const items = splitCargoItems(stopAt ? tail.slice(0 , stopAt.index) : tail);
+    if (items.length) return items;
+  }
+  // название без слова «для» груза не называет — набор берём по типу вагона
+  return [];
+}
+
+/** Часть номера модели: ведущие цифры и нецифровой остаток («282М» → «282» + «М», «740 ВЛ» → «740» + « ВЛ»). */
+function splitWagonPart(part: string): { digits: string; rest: string } {
+  const m = /^(\d*)([\s\S]*)$/.exec(part)!;
+  return { digits: m[1], rest: m[2] };
+}
+
+/** Сортировка моделей по номеру: числовые части до дефиса, затем после, нецифровой остаток — строкой. */
+export function compareWagonsById(a?: string | null, b?: string | null): number {
+  const pa = (a ?? "").split("-");
+  const pb = (b ?? "").split("-");
+  const n = Math.max(pa.length, pb.length);
+  for (let i =  0; i < n; i++) {
+    const x = pa[i];
+    const y = pb[i];
+    if (x === undefined) return -1;
+    if (y === undefined) return  1;
+    // ведущие цифры части — как число («282М» перед «9796»), при равенстве — остаток строкой
+    const ax = splitWagonPart(x);
+    const ay = splitWagonPart(y);
+    const na = ax.digits === "" ? null : Number(ax.digits);
+    const nb = ay.digits === "" ? null : Number(ay.digits);
+    if (na !== null && nb !== null && na !== nb) return na < nb ? -1 :  1;
+    // числовая часть идёт раньше нецифрового остатка того же разряда («11 К-001»)
+    if ((na === null) !== (nb === null)) return na === null ?  1 : -1;
+    const c = ax.rest.localeCompare(ay.rest, "ru");
+    if (c !==  0) return c;
+  }
+  return  0;
+}
+
+/** Список моделей, отсортированный по номеру: фильтр и поиск сохраняются, порядок — всегда числовой. */
+export function sortWagonsById(ids: string[]): string[] {
+  return [...ids].sort(compareWagonsById);
+}
+
+/** Подпись вагона во всех списках и панелях: номер модели и груз в скобках —
+ * «11-715 (цемент)». Груз берём из названия модели, нет названия — типовой набор
+ * по типу вагона; неизвестный тип или нет данных — только номер без скобок. */
+export function wagonShortLabel(
+  id?: string | null,
+  name?: string | null,
+  type?: string | null,
+  openKind?: string | null,
+): string {
+  if (!id) return "";
   const seed = WAGON_LIST.find((w) => w.wagon_id === id);
-  return seed?.name ?? `модель ${id}`;
+  let items = cargoItemsFromName(name);
+  if (!items.length) items = cargoItemsFromName(seed?.name);
+  if (!items.length) {
+    const raw = type ?? seed?.type;
+    const key = raw === "open" ? (openKind ?? seed?.open_kind ?? "platform") : raw;
+    items = splitCargoItems(WAGON_TYPE_CARGO[key ?? ""] ?? "");
+  }
+  items = [...new Set(items)].slice(0 ,  3);
+  return wagonNumberText(id) + (items.length ? ` (${items.join(", ")})` : "");
 }
 
-/** Название модели для строк таблиц (сравнение, подбор, история): сервер отдаёт
- *  там только идентификатор, полное название есть во встроенном справочнике.
- *  Вне справочника — «модель NNN-NNN»: голый код пользователю ничего не даёт. */
-/** Подпись модели, единая для рекомендации и сравнения на одной панели: если
- *  сервер прислал название, но номер модели отличается от сид-справочника только
- *  вариантом («13-9004М» против «13-9004»), берём название сида — иначе одна
- *  модель в двух таблицах подписывается по-разному. */
+/** Название модели для панелей сравнения и рекомендаций: короткая подпись с грузом.
+ * Голый идентификатор в тексте причины («Сравнимая модель одна — a») пользователю
+ * ничего не говорит. */
+export function wagonModelLabel(
+  id?: string | null,
+  name?: string | null,
+  type?: string | null,
+  openKind?: string | null,
+): string {
+  if (!id) return "модель не указана";
+  return wagonShortLabel(id, name, type, openKind);
+}
+
+/** Подпись модели, единая для рекомендации и сравнения на одной панели: у модели
+ * сид-справочника берём его подпись — иначе одна модель в двух таблицах
+ * подписывается по-разному. Вариант номера («13-9004М» против «13-9004») — другая
+ * модель: имя соседа не заимствуется. */
 export function modelLabelSameAsCompare(id: string | undefined | null, serverName?: string | null): string {
-  // только точное совпадение номера: вариант номера — другая модель (см.
-  // wagonModelLabel), имя соседа подставлять нельзя
-  const seed = id ? WAGON_LIST.find((w) => w.wagon_id === id) : undefined;
-  if (seed?.name) return seed.name;
-  return wagonModelLabel(id, serverName);
+  if (!id) return "модель не указана";
+  const seed = WAGON_LIST.find((w) => w.wagon_id === id);
+  return seed ? wagonShortLabel(id) : wagonShortLabel(id, serverName);
 }
 
+/** Название модели для строк таблиц (сравнение, подбор, история): короткая подпись,
+ * полное название есть во встроенном справочнике по точному номеру. */
 export function wagonRowLabel(id?: string | null): string {
   if (!id) return "модель не указана";
-  // ищем модель в справочнике по точному номеру: вариант номера — другая модель
-  const seed = WAGON_LIST.find((w) => w.wagon_id === id);
-  return seed?.name ?? wagonModelLabel(id);
+  return wagonShortLabel(id);
 }
 
 /** Код поворота сервер присылает двумя видами: «xyz» и «Rotation.XYZ»
@@ -372,7 +514,7 @@ export function meansNameText(raw?: string | null): string {
  * важен документ, а не имя файла в хранилище; точное имя — в подсказке строки. */
 export const NORMS_DOC_LABEL: Record<string, string> = {
   "tu_cm943.json": "ТУ ЦМ-943 — правила размещения и крепления грузов",
-  "open_ps_sources.json": "Реестр первоисточников по открытому подвижном составу и контейнерам",
+  "open_ps_sources.json": "Реестр первоисточников по открытому подвижном составе и контейнерам",
 };
 
 /** Название документа редакции; файл вне словаря — как есть (сервер мог добавить). */
@@ -445,4 +587,16 @@ export function cargoCodeLabel(typeId?: string | null): string {
 export function meansCountText(n: number): string {
   if (n === 1) return "1 средство";
   return `${n} средств`;
+}
+
+/** Число планов в кэше с согласованием: «1 план», «2 плана», «5 планов».
+ *  Чип офлайна показывал «1 планов» после первого же расчёта. */
+export function plansCountText(n: number): string {
+  // согласование по последним цифрам: «1 план», «2 плана», «5 планов», «11 планов»,
+  // «21 план» — правило русского для чисел до предела кэша (50)
+  const mod100 = n %  100;
+  const mod10 = n %  10;
+  if (mod10 ===  1 && mod100 !==  11) return `${n} план`;
+  if (mod10 >=  2 && mod10 <=  4 && (mod100 <  10 || mod100 >=  20)) return `${n} плана`;
+  return `${n} планов`;
 }

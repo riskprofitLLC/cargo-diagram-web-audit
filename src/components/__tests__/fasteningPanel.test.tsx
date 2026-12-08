@@ -207,6 +207,17 @@ describe("FasteningPanel", () => {
     expect(screen.getByText(/чем именно его крепить/)).toBeInTheDocument();
   });
 
+  it("у цистерны подсказка не советует бруски и гвозди: крепления не требуется", () => {
+    // подсказка объясняла ведомость перечнем средств («бруски, рамы, гвозди,
+    // проволока») на вагоне, где средств крепления нет вовсе — пользователь
+    // искал в панели то, чего в ней не будет
+    render(<FasteningPanel plan={BASE_PLAN} wagonType="tank" manifest={{ ...MOCK_MANIFEST, means: [] }} />);
+    const hint = document.querySelector(".panel.fast .hint-pop");
+    const text = hint?.textContent ?? "";
+    expect(text).toMatch(/средств крепления не требуется/i);
+    expect(text).not.toMatch(/бруски|гвозди|проволока/);
+  });
+
   it("группирует средства по местам", () => {
     const manifestWithPlaces: ManifestResponse = {
       ...MOCK_MANIFEST,
@@ -529,18 +540,18 @@ describe("ведомость без средств крепления — поя
     expect(screen.queryByText(/удержание стенками/)).not.toBeInTheDocument();
   });
 
-  it("отказ ведомости у думкара называет причину отсутствия средств, а не молчит", async () => {
+  it("отказ ведомости у думпкара называет причину отсутствия средств, а не молчит", async () => {
     // приёмка зоны «думпкар», второй круг: план из офлайн-кэша открывается после
     // устаревания плана на сервере — ведомость не грузится («план не найден»), и
     // экран оставался одним «Не загружена»: причина по устройству вагона (у
-    // думкара средств крепления не требуется вовсе) при этом известна из плана
+    // думпкара средств крепления не требуется вовсе) при этом известна из плана
     vi.mocked(api.manifest).mockRejectedValueOnce(new Error("план не найден"));
     render(<FasteningPanel plan={BASE_PLAN} wagonType="open" openKind="dumpcar" />);
     await waitFor(() => expect(screen.getByText(/Не загружена: план не найден/)).toBeInTheDocument());
     expect(screen.getByText(/конструкцией кузова думпкара/)).toBeInTheDocument();
   });
 
-  it("невошедшее место думкара названо родом из кода, а не сырым идентификатором", async () => {
+  it("невошедшее место думпкара названо родом из кода, а не сырым идентификатором", async () => {
     // приёмка зоны «думпкар», третий круг: ведомость повторяет список «Не вошло»,
     // и тип места номенклатуры сервера («dump-ore») уходил туда сырым
     vi.mocked(api.manifest).mockResolvedValue({ plan_id: "p1", means: [] } as unknown as ManifestResponse);

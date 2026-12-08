@@ -22,6 +22,7 @@ import { drawingBlockedReason } from "../components/downloadsText";
 // положение проёма — словами: сырой код позиции сервера на экран не показываем
 import { doorPositionLabel } from "../components/labels";
 import { Hint } from "../components/Hint";
+import { EmptyState, Panel } from "../components/ui";
 
 interface Props {
   plan: Plan | null;
@@ -77,13 +78,16 @@ export function ExportPage({ plan, onOpenCalc }: Props) {
   if (!plan) {
     return (
       <div className="workspace">
-        <div className="empty center">
-          <div className="empty-title">План ещё не рассчитан — нечего выгружать</div>
-          <div className="muted">
-            Сначала постройте схему погрузки на вкладке «Расчёт» или откройте сохранённый план в «Истории».
-          </div>
-          <button className="btn" onClick={onOpenCalc}>К расчёту</button>
-        </div>
+        <Panel title="Выгрузка файлов плана">
+          <EmptyState title="План ещё не рассчитан — нечего выгружать">
+            <p className="muted small">
+              Сначала постройте схему погрузки на вкладке «Расчёт» или откройте сохранённый план в «Истории».
+            </p>
+            <div className="form-actions">
+              <button className="btn" onClick={onOpenCalc}>К расчёту</button>
+            </div>
+          </EmptyState>
+        </Panel>
       </div>
     );
   }
@@ -93,91 +97,101 @@ export function ExportPage({ plan, onOpenCalc }: Props) {
   // правило то же, что в статус-баре: файлы только для SUCCESS/PARTIALLY_PLACED
   const noFilesReason = drawingBlockedReason({ status: plan.result_status });
   const noFiles = noFilesReason !== null;
-
   return (
     <div className="workspace">
-      <section className="panel export-page" aria-label="Выгрузка DXF с метаданными">
-        <div className="head">
-          <h2>Выгрузка чертежа (DXF) для проверки в САПР</h2>
-          <span className="muted">
-            план <span className="mono">{plan.plan_id}</span> · вагон <span className="mono">{plan.wagon_id}</span> ·{" "}
+      <Panel
+        className="export-page"
+        title="Выгрузка файлов плана"
+        actions={
+          <span className="muted small">
+            план <span className="mono">{plan.plan_id}</span> · вагон{" "}
+            <span className="mono">{plan.wagon_id}</span> ·{" "}
             {statusChip(STATUS_LABEL, plan.result_status).text}
           </span>
+        }
+      >
+        {/* сервер не отдаёт эскиз и чертёж для плана без данных (409): кнопки
+            заблокированы с причиной, иначе каждый клик заканчивался ошибкой */}
+        {noFiles && (
+          <p className="warn" role="status">Эскиз и чертёж не выгружаются: {noFilesReason}</p>
+        )}
+        {/* чем отличаются форматы файлов — объясняем до первой неудачной попытки */}
+        <p className="panel-intro">
+          Эскиз PDF открывается и печатается без сторонних программ, чертёж DXF читается инженерными
+          программами, ведомость крепления остаётся таблицей в формате JSON или CSV.
+        </p>
+        <div className="download-grid">
+          {ARTIFACTS.map((a) => (
+            <button
+              key={a.format}
+              className="btn"
+              disabled={busy !== null || noFiles}
+              onClick={() => download(a.format, a.url(plan.plan_id), a.file(plan.plan_id))}
+            >
+              {busy === a.format ? downloadBusyText(a.format) : downloadTitle(a.format)}
+            </button>
+          ))}
         </div>
-        <div className="body pad">
-          {/* сервер не отдаёт эскиз и чертёж для плана без данных (409): кнопки
-              заблокированы с причиной, иначе каждый клик заканчивался ошибкой */}
-          {noFiles && (
-            <p className="warn" role="status">Эскиз и чертёж не выгружаются: {noFilesReason}</p>
-          )}
-          <div className="download-grid">
-            {ARTIFACTS.map((a) => (
-              <button
-                key={a.format}
-                className="btn"
-                disabled={busy !== null || noFiles}
-                onClick={() => download(a.format, a.url(plan.plan_id), a.file(plan.plan_id))}
-              >
-                {busy === a.format ? downloadBusyText(a.format) : downloadTitle(a.format)}
-              </button>
-            ))}
-          </div>
-          {done && <p className="ok" role="status">{downloadDoneText(done, plan.plan_id)}</p>}
-          {dlError && <p className="error" role="alert">{dlError}</p>}
+        {done && <p className="ok" role="status">{downloadDoneText(done, plan.plan_id)}</p>}
+        {dlError && <p className="error" role="alert">{dlError}</p>}
 
-          <h3>Метаданные DXF для проверки в САПР</h3>
-          <table className="data meta-table">
-            <tbody>
-              <tr>
-                <th scope="row">Единицы измерения</th>
-                <td>миллиметры (мм); в заголовке DXF явно задано $INSUNITS = MM</td>
-              </tr>
-              <tr>
-                <th scope="row">Габариты вагона (полезные)</th>
-                <td>
-                  {wagonQ.isPending && "загрузка…"}
-                  {wagonQ.isError && "недоступны — сверьтесь с карточкой модели в каталоге"}
-                  {inner && `${inner.length}×${inner.width}${inner.height ? `×${inner.height}` : ""} мм (Д×Ш${inner.height ? "×В" : ""})`}
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Дверной проём</th>
-                <td title={wagon?.door ? `положение проёма в данных модели: ${wagon.door.position}` : undefined}>
-                  {wagon?.door ? `${doorDimsText(wagon.door.width, wagon.door.height)}, ${doorPositionLabel(wagon.door.position)}` : noDoorNote(wagon)}
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Номера мест</th>
-                <td>
-                  {placeNumbers.length > 0
-                    ? `${placeNumbers.length} шт.: ${placeNumbers.join(", ")}`
-                    : "груз не размещён"}
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Ссылка на план</th>
-                <td>
-                  <span className="mono">{plan.plan_id}</span> · ведомость: <span className="mono">{api.manifestUrl(plan.plan_id)}</span>
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Гейты плана</th>
-                <td>
-                  гейт 1: {statusChip(GATE_STATUS_LABEL, plan.gate1_status).text} · гейт 2:{" "}
-                  {statusChip(GATE_STATUS_LABEL, plan.gate2_status).text} · нормы:{" "}
-                  {statusChip(NORMS_STATUS_LABEL, plan.norms.norms_status).text}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <p className="muted small">
-            {/* что действительно есть в файле: единицы, начало координат, номера
-                мест. Слоёв по типу груза сервер не рисует — прежняя подсказка
-                обещала их, и проверка в САПР упиралась в несуществующие слои */}
-            <Hint text="При импорте в AutoCAD/nanoCAD/Компас проверьте: единицы — миллиметры ($INSUNITS=MM), начало координат (0,0) — угол пола вагона, ось X — вдоль вагона. Места нарисованы прямоугольниками с номерами на одном слое: какому типу принадлежит место, видно по его номеру в последовательности погрузки плана." />
-          </p>
-        </div>
-      </section>
+        <h3>Метаданные DXF для проверки в САПР</h3>
+        <table className="data meta-table">
+          <tbody>
+            <tr>
+              <th scope="row">Единицы измерения</th>
+              <td>миллиметры (мм); в заголовке DXF явно задано $INSUNITS = MM</td>
+            </tr>
+            <tr>
+              <th scope="row">Габариты вагона (полезные)</th>
+              <td>
+                {wagonQ.isPending && "загрузка…"}
+                {wagonQ.isError && "недоступны — сверьтесь с карточкой модели в каталоге"}
+                {inner && `${inner.length}×${inner.width}${inner.height ? `×${inner.height}` : ""} мм (Д×Ш${inner.height ? "×В" : ""})`}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Дверной проём</th>
+              <td title={wagon?.door ? `положение проёма в данных модели: ${wagon.door.position}` : undefined}>
+                {wagon?.door ? `${doorDimsText(wagon.door.width, wagon.door.height)}, ${doorPositionLabel(wagon.door.position)}` : noDoorNote(wagon)}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Номера мест</th>
+              <td>
+                {placeNumbers.length > 0
+                  ? `${placeNumbers.length} шт.: ${placeNumbers.join(", ")}`
+                  : "груз не размещён"}
+              </td>
+            </tr>
+            {/* адрес ведомости дан запросом: прямой переход по нему без ключа
+                доступа получит отказ, поэтому это подсказка специалисту */}
+            <tr>
+              <th scope="row">Ссылка на план</th>
+              <td title={`Ведомость плана ${plan.plan_id} — запрос с ключом доступа`}>
+                план №&nbsp;<span className="mono">{plan.plan_id}</span> · ведомость по адресу{" "}
+                <span className="mono">{api.manifestUrl(plan.plan_id)}</span> · формат выбирается кнопками выше
+              </td>
+            </tr>
+            {/* гейты названы словами общего словаря статусов */}
+            <tr>
+              <th scope="row">Гейты плана</th>
+              <td>
+                гейт 1: {statusChip(GATE_STATUS_LABEL, plan.gate1_status).text} · гейт 2:{" "}
+                {statusChip(GATE_STATUS_LABEL, plan.gate2_status).text} · нормы:{" "}
+                {statusChip(NORMS_STATUS_LABEL, plan.norms.norms_status).text}
+              </td>
+            </tr>
+
+          </tbody>
+        </table>
+        <p className="muted small">
+          {/* что действительно есть в файле: единицы, начало координат, номера
+              мест. Слоёв по типу груза сервер не рисует — прежняя подсказка
+              обещала их, и проверка в САПР упиралась в несуществующие слои */}
+          <Hint text="При импорте в AutoCAD/nanoCAD/Компас проверьте: единицы — миллиметры ($INSUNITS=MM), начало координат (0,0) — угол пола вагона, ось X — вдоль вагона. Места нарисованы прямоугольниками с номерами на одном слое: какому типу принадлежит место, видно по его номеру в последовательности погрузки плана." />
+        </p>
+      </Panel>
     </div>
   );
 }

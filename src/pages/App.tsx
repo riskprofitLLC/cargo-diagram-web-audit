@@ -7,22 +7,25 @@ import type { CalcRequest, Plan, WagonInfo } from "../api/types";
 import { Plan2D } from "../components/Plan2D";
 import { Header } from "../components/Header";
 import { RequestForm } from "../components/RequestForm";
-import { StatusBar } from "../components/StatusBar";
+import { VerdictCard } from "../components/VerdictCard";
 import { SequenceTable } from "../components/SequenceTable";
 import { cargoNameOf, placeTitle, presetTitlesInText } from "../components/reasons";
 import { FasteningPanel } from "../components/FasteningPanel";
 import { planWagonKind } from "../components/planWagon";
-import { hintWithSizeNoun, hintWithoutZeroBoard } from "../components/planHead";
+import { hintWithSizeNoun, hintWithoutZeroBoard, unitsHint } from "../components/planHead";
 import { ComparePanel } from "../components/ComparePanel";
 import { MultiSummary } from "../components/MultiSummary";
+import { PlanFiles, PlanMetrics } from "../components/MetricCard";
+import { ResultTabs } from "../components/ResultTabs";
+import { NormsChecks } from "../components/NormsChecks";
+import { SCENE_LEGEND_HELP, planViewHelp } from "../components/viewHelpTexts";
 import { SchemeHint } from "../components/SchemeHint";
-import { Hint } from "../components/Hint";
+import { HintPopover } from "../components/ui";
 import { PlanWarnings } from "../components/PlanWarnings";
 import { PrintHead } from "../components/PrintHead";
 import { FirstScreen } from "../components/FirstScreen";
 import { SceneErrorBoundary } from "../components/SceneErrorBoundary";
-import { COMPLIANCE_LABEL } from "../components/status";
-import { MULTI_MODE_NOTE } from "../components/labels";
+import { MULTI_MODE_NOTE, wagonShortLabel } from "../components/labels";
 import { History } from "./History";
 import { Catalog } from "./Catalog";
 import { NormsVerification } from "./NormsVerification";
@@ -38,6 +41,7 @@ import { useCalc } from "../hooks/useCalc";
 import { useCalcMulti } from "../hooks/useCalcMulti";
 import { colorForType, planHint, sceneHint, sceneViewHint, wagonGeom } from "../scene/geometry";
 import { cargoTop as cargoTopOf, cargoTypeIds } from "../components/planMath";
+import { revealVerdict } from "./resultReveal";
 
 const WagonScene = lazy(() => import("../scene/WagonScene").then((m) => ({ default: m.WagonScene })));
 
@@ -83,16 +87,18 @@ function defaultRequest(): CalcRequest {
 
 export type Tab = "calc" | "history" | "catalog" | "gaps" | "norms" | "export" | "status";
 
-/** NEEDS_DATA: вместо сырого кода вида схемы — понятная причина нехватки данных. */
-function complianceHint(status: Plan["norms"]["compliance_status"]): string {
-  // сервер может не отдать вид схемы — причина нехватки данных понятнее любого кода
-  if (!status || status === "NOT_CHECKED") return "серверу не хватает информации для полного расчёта";
-  // новый код вне контракта тоже объясняем словами, а не показываем как есть
-  return COMPLIANCE_LABEL[status] ?? "сервер вернул неизвестный вид схемы — уточните нормативные данные";
+/** Разделы в порядке адресов; любой другой хеш ведёт на «Расчёт». */
+const TAB_IDS: Tab[] = ["calc", "history", "catalog", "gaps", "norms", "export", "status"];
+
+/** Раздел из адресной строки: #/calc, #/norms. Неизвестный хеш — расчёт. */
+function tabFromHash(hash: string): Tab {
+  const id = hash.replace(/^#\/?/, "");
+  return (TAB_IDS as string[]).includes(id) ? (id as Tab) : "calc";
 }
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>("calc");
+  // раздел живёт в адресе страницы: работают «Назад»/«Вперёд» и глубокая ссылка
+  const [tab, setTab] = useState<Tab>(() => tabFromHash(window.location.hash));
   const [themeMode, resolved, setTheme] = useTheme();
   const health = useApiHealth();
   const [req, setReq] = useState<CalcRequest>(defaultRequest);
@@ -127,7 +133,9 @@ export default function App() {
   // для которой построен план, а не выбранную сейчас в форме. Локальный
   // справочник — без запроса; неизвестная модель назовётся своим номером
   const planWagonName = useMemo(
-    () => WAGON_LIST.find((w) => w.wagon_id === plan?.wagon_id)?.name,
+    // подпись единая с остальными экранами: номер и груз, сырое название с
+    // словом «модели» на лист не уходит
+    () => (plan?.wagon_id ? wagonShortLabel(plan.wagon_id) : undefined),
     [plan],
   );
 
@@ -171,6 +179,25 @@ export default function App() {
     calc.clearError();
     calcMulti.clearError();
   }, [req, calc, calcMulti]);
+
+  // переход по разделу: экран меняем сразу, адрес пишем — чтобы «Назад» работал
+  const goToTab = useCallback((t: Tab) => {
+    setTab(t);
+    if (window.location.hash !== `#/${t}`) window.location.hash = `#/${t}`;
+  }, []);
+
+  // «Назад»/«Вперёд» браузера меняют хеш — раздел берём из адреса
+  useEffect(() => {
+    const onHashChange = () => setTab(tabFromHash(window.location.hash));
+    window.addEventListener("hashchange", onHashChange);
+    // чужой или пустой хеш приводим к расчёту и в самом адресе, иначе «Назад»
+    // возвращает к тому же неработающему хешу
+    const current = window.location.hash.replace(/^#\/?/, "");
+    if (!(TAB_IDS as string[]).includes(current)) {
+      window.history.replaceState(null, "", "#/calc");
+    }
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   // Ctrl/Cmd+Enter — рассчитать
   useEffect(() => {
@@ -258,6 +285,19 @@ export default function App() {
   // текст отказа одного экрана: оба режима расчёта показывают его в одной строке
   const calcErrorText = calc.error ?? calcMulti.error ?? "";
 
+  // Z1 приёмки: на телефоне результат скроллится внутри .app-main и вердикт
+  // уезжает под форму — после успешного расчёта доводим его до пользователя.
+  // На широкой ширине вердикт над сгибом, поэтому revealVerdict там ничего не делает
+  const mainRef = useRef<HTMLElement>(null);
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    const running = calc.state === "running" || calcMulti.state === "running";
+    if (!running && wasRunning.current && shownPlan && tab === "calc") {
+      revealVerdict(mainRef.current);
+    }
+    wasRunning.current = running;
+  }, [calc.state, calcMulti.state, shownPlan, tab]);
+
   const g = useMemo(
     // геометрия подписей и чертежей — по вагону плана: смена модели в форме без
     // пересчёта не должна перерисовывать прошлый план на чужом полу
@@ -269,7 +309,7 @@ export default function App() {
     <div className="app">
       <Header
         tab={tab}
-        onTab={setTab}
+        onTab={goToTab}
         health={health}
         offlineCount={offlineCount}
         themeMode={themeMode}
@@ -281,8 +321,14 @@ export default function App() {
           <div className="workspace">
             <History
               onOpenPlan={(p) => {
+                // явное «открыть план» снимает отказ прошлого расчёта: иначе
+                // состояние error глушило показанный план и пользователь видел
+                // первый экран вместо сохранённого (в офлане план думпкара
+                // открывается только из кэша — приёмка зоны «думпкар»)
+                calc.clearError();
+                calcMulti.clearError();
                 setPlan(p);
-                setTab("calc");
+                goToTab("calc");
               }}
             />
           </div>
@@ -292,7 +338,7 @@ export default function App() {
             <Catalog
               onSelectWagon={(id) => {
                 setReq((prev) => ({ ...prev, wagon_id: id }));
-                setTab("calc");
+                goToTab("calc");
               }}
             />
           </div>
@@ -302,9 +348,9 @@ export default function App() {
             <PassportGapsPanel />
           </div>
         ) : tab === "norms" ? (
-          <NormsVerification plan={shownPlan} onOpenCalc={() => setTab("calc")} />
+          <NormsVerification plan={shownPlan} onOpenCalc={() => goToTab("calc")} />
         ) : tab === "export" ? (
-          <ExportPage plan={shownPlan} onOpenCalc={() => setTab("calc")} />
+          <ExportPage plan={shownPlan} onOpenCalc={() => goToTab("calc")} />
         ) : tab === "status" ? (
           <ProjectStatus />
         ) : wagon === null ? (
@@ -337,7 +383,7 @@ export default function App() {
               onMultiMode={setMultiMode}
               onSubmitMulti={runMulti}
             />
-            <main className="workspace">
+            <main className="workspace" ref={mainRef}>
               {(calc.state === "cancelled" || calcMulti.state === "cancelled") && (
                 <div className="statusbar warn" role="status">
                   <span className="chip warn">
@@ -391,12 +437,11 @@ export default function App() {
                       после смены модели без пересчёта на экране остаётся прошлый
                       план — отказ по проёму должен звучать по его вагону */}
                   {/* вид вагона плана: причина неприменимости нормы называет ещё и его */}
-                  <StatusBar
-                    plan={shownPlan}
-                    hasDoor={planKind?.hasDoor}
-                    wagonType={planKind?.type}
-                    openKind={planKind?.openKind}
-                  />
+                  {/* уровень 1 — вердикт: статус словами, главная причина, следующее действие */}
+                  <VerdictCard plan={shownPlan} hasDoor={planKind?.hasDoor} onNextAction={() => goToTab("norms")} />
+                  {/* предупреждения плана не блокируют выдачу, но срок службы модели важнее
+                      любого яруса вкладок — поэтому они над числами, а не внутри вкладки */}
+                  <PlanWarnings plan={shownPlan} />
                   {/* заголовок листа для печати: на бумаге нужен контекст плана.
                       Модель берём из самого плана, а не из текущего выбора формы:
                       после смены модели без пересчёта (кнопка заблокирована
@@ -408,14 +453,11 @@ export default function App() {
                     planId={shownPlan.plan_id}
                     placedCount={shownPlan.placed.length}
                   />
-                  {shownPlan.result_status === "NEEDS_DATA" && (
-                    <div className="statusbar warn" role="status">
-                      <span className="chip warn">
-                        <span className="dot" />
-                        Нужны дополнительные данные: {complianceHint(shownPlan.norms.compliance_status)}
-                      </span>
-                    </div>
-                  )}
+                  {/* уровень 2 — ключевые числа плана и файлы для выгрузки */}
+                  <div className="result-files">
+                    <PlanMetrics plan={shownPlan} payloadT={(planWagon ?? wagon)?.payload_t} />
+                    <PlanFiles planId={shownPlan.plan_id} status={shownPlan.result_status} />
+                  </div>
                   <div className="views">
                     {/* сцену на бумаге не печатаем: она служебная для экрана */}
                     <section className="view-card scene">
@@ -424,13 +466,17 @@ export default function App() {
                         <div className="spacer" />
                         <span className="muted small">
                           база {g.base} мм ·{" "}
-                          {/* у цистерны, хоппера и думкара пола нет: слово о габаритах
+                          {/* у цистерны, хоппера и думпкара пола нет: слово о габаритах
                               берём из характеристик той же модели */}
                           {hintWithSizeNoun(`пол ${g.L}×${g.W} мм`, planKind?.type, planKind?.openKind)} ·{" "}
                           {/* высота борта не опубликована — причина вместо «борт 0 мм» */}
                           {hintWithoutZeroBoard(sceneHint(g))}{" "}
-                          {/* единицы измерения расшифровываем при первом показе */}
-                          <Hint text="Все размеры — в миллиметрах (мм). База — расстояние между тележками вагона, пол — полезные длина и ширина для груза." />
+                          {/* пояснение вида по запросу: единицы, как показан объёмный вид
+                              и что означают цвета легенды — абзацы из тела ушли сюда */}
+                          <HintPopover
+                            label="пояснение к 3D-виду"
+                            text={`${unitsHint(planKind?.type, planKind?.openKind)} ${sceneViewHint(g)} ${SCENE_LEGEND_HELP}`}
+                          />
                         </span>
                       </div>
                       <div className="body">
@@ -451,16 +497,6 @@ export default function App() {
                           </span>
                         ))}
                       </div>
-                      {/* что означают цвета и подписи: цвет квадрата = тип груза, имя — рядом */}
-                      <p className="muted small">
-                        Цвет квадрата соответствует типу груза, название типа написано рядом. Тот же цвет у мест
-                        этого груза в 3D-виде и на плане сверху — по нему можно найти места одного типа.
-                      </p>
-                      {/* как показан объёмный вид — словами, без обещаний */}
-                      {/* как на самом деле показан объёмный вид — одним словарём со
-                          сценой: разреза тут нет, стены полупрозрачные (приёмка зоны
-                          «думпкар»: подпись обещала разрез, которого сцена не делает) */}
-                      <p className="muted small">{sceneViewHint(g)}</p>
                     </section>
                     <section className="view-card">
                       <div className="head">
@@ -471,7 +507,13 @@ export default function App() {
                             hintWithoutZeroBoard(planHint(g)),
                             planKind?.type,
                             planKind?.openKind,
-                          )}
+                          )}{" "}
+                          {/* как читать план сверху — по запросу: абзацы инструкций
+                              из тела вида переехали в подсказку карточки */}
+                          <HintPopover
+                            label="пояснение к плану сверху"
+                            text={planViewHelp((planWagon ?? wagon)?.door != null).join(" ")}
+                          />
                         </span>
                       </div>
                       <div className="body scroll">
@@ -480,19 +522,24 @@ export default function App() {
                       </div>
                     </section>
                   </div>
-                  <div className="bottom">
-                    <SequenceTable plan={shownPlan} highlight={highlight} onHover={setHighlight} hasDoor={planKind?.hasDoor}
-                      wagonType={planKind?.type} openKind={planKind?.openKind} />
-                    {/* подписи блоков результата берём по вагону показанного плана:
-                      после смены модели без пересчёта на экране остаётся прошлый план,
-                      и его ведомость описывает вагон плана, а не выбор формы */}
-                    <FasteningPanel plan={shownPlan} wagonType={planKind?.type} openKind={planKind?.openKind} />
-                    <PlanWarnings plan={shownPlan} />
-                    {/* тип вагона из каталога сервера: род груза для типовой схемы по номеру
-                      модели не определить — цистерны бывают с префиксом 13-, хопперы с 11- */}
-                  <SchemeHint wagonId={req.wagon_id} wagonType={wagon.type} openKind={wagon.open_kind} />
-                    <ComparePanel req={req} />
-                  </div>
+                  {/* уровень 4 — подробности во вкладках: одна видимая панель во всю
+                      ширину вместо пяти панелей в ряд. Подписи блоков берём по вагону
+                      показанного плана: после смены модели без пересчёта на экране
+                      остаётся прошлый план, и его ведомость описывает вагон плана */}
+                  <ResultTabs
+                    sequence={
+                      <SequenceTable plan={shownPlan} highlight={highlight} onHover={setHighlight}
+                        hasDoor={planKind?.hasDoor} wagonType={planKind?.type} openKind={planKind?.openKind} />
+                    }
+                    fastening={<FasteningPanel plan={shownPlan} wagonType={planKind?.type} openKind={planKind?.openKind} />}
+                    norms={<NormsChecks plan={shownPlan} wagonType={planKind?.type} openKind={planKind?.openKind} />}
+                    compare={<ComparePanel req={req} />}
+                    scheme={
+                      /* тип вагона из каталога сервера: род груза для типовой схемы по номеру
+                         модели не определить — цистерны бывают с префиксом 13-, хопперы с 11- */
+                      <SchemeHint wagonId={shownPlan.wagon_id} wagonType={planKind?.type} openKind={planKind?.openKind} />
+                    }
+                  />
                   {/* единицы измерения расшифровываем при первом показе плана:
                       пояснения панелей ушли в поповеры «?», а расшифровка должна
                       оставаться на виду у всех чисел плана */}

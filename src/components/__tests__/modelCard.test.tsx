@@ -94,7 +94,7 @@ const TANK_CARD = {
 
 describe("ModelCardPanel", () => {
   it("показывает состояние загрузки при первом рендере", async () => {
-    vi.mocked(api.modelCard).mockImplementation(() => new Promise(() => {})); // never resolves
+    vi.mocked(api.modelCard).mockImplementation(() => new Promise(() => {})); // промис не резолвится
     render(<ModelCardPanel wagonId="11-217" />);
     expect(screen.getByText("Карточка модели")).toBeInTheDocument();
     expect(screen.getByText("Загружаем карточку модели…")).toBeInTheDocument();
@@ -112,9 +112,10 @@ describe("ModelCardPanel", () => {
     await act(async () => {
       retryBtn.click();
     });
-    await waitFor(() => expect(screen.getByText("Крытый вагон модели 11-217 (универсальный)")).toBeInTheDocument());
-    // точный идентификатор остаётся в подсказке заголовка для сверки с сервером
-    expect(screen.getByTitle("11-217")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("11-217 (ящики, мешки, паллеты)")).toBeInTheDocument());
+    // единая панель оболочки не держит подсказку на заголовке: номер модели
+    // остаётся в самой его подписи на виду («11-217 (…)»)
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("11-217");
   });
 
   it("показывает ошибку 429 (лимит запросов) внятным текстом", async () => {
@@ -134,7 +135,7 @@ describe("ModelCardPanel", () => {
   });
 
   it("показывает таймаут как ошибку загрузки (промис не резолвится)", async () => {
-    vi.mocked(api.modelCard).mockImplementation(() => new Promise(() => {})); // never resolves
+    vi.mocked(api.modelCard).mockImplementation(() => new Promise(() => {})); // промис не резолвится
     render(<ModelCardPanel wagonId="11-217" />);
     // компонент не падает, показывает загрузку
     expect(screen.getByText("Загружаем карточку модели…")).toBeInTheDocument();
@@ -143,7 +144,7 @@ describe("ModelCardPanel", () => {
   it("отображает данные модели: параметры, грузы, схему крепления, оценку вывода", async () => {
     vi.mocked(api.modelCard).mockResolvedValue(MOCK_CARD);
     const { container } = render(<ModelCardPanel wagonId="11-217" />);
-    await waitFor(() => expect(screen.getByText("Крытый вагон модели 11-217 (универсальный)")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("11-217 (ящики, мешки, паллеты)")).toBeInTheDocument());
     // параметры модели
     expect(screen.getByText("68")).toBeInTheDocument(); // грузоподъёмность
     expect(screen.getByText("24")).toBeInTheDocument(); // масса тары
@@ -179,7 +180,7 @@ describe("ModelCardPanel", () => {
       },
     });
     render(<ModelCardPanel wagonId="11-217" />);
-    await waitFor(() => expect(screen.getByText("Крытый вагон модели 11-217 (универсальный)")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("11-217 (ящики, мешки, паллеты)")).toBeInTheDocument());
     expect(screen.getByText("Тарно-штучные грузы — —")).toBeInTheDocument();
     expect(screen.getByText("Раздел правил перевозок: —")).toBeInTheDocument();
     expect(screen.getByText("Основание: —")).toBeInTheDocument();
@@ -188,8 +189,8 @@ describe("ModelCardPanel", () => {
   it("доступность: заголовок, таблица с scope=col", async () => {
     vi.mocked(api.modelCard).mockResolvedValue(MOCK_CARD);
     render(<ModelCardPanel wagonId="11-217" />);
-    await waitFor(() => expect(screen.getByText("Крытый вагон модели 11-217 (универсальный)")).toBeInTheDocument());
-    expect(screen.getByRole("heading", { level: 2, name: "Крытый вагон модели 11-217 (универсальный)" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("11-217 (ящики, мешки, паллеты)")).toBeInTheDocument());
+    expect(screen.getByRole("heading", { level: 2, name: "11-217 (ящики, мешки, паллеты)" })).toBeInTheDocument();
     const th = screen.getAllByRole("columnheader");
     expect(th.length).toBeGreaterThan(0);
   });
@@ -263,7 +264,7 @@ describe("ModelCardPanel", () => {
     expect(screen.queryByText("Высота пола над УГР, мм")).not.toBeInTheDocument();
   });
 
-  it("карточка думкара показывает объём кузова из паспорта, а не молчит", async () => {
+  it("карточка думпкара показывает объём кузова из паспорта, а не молчит", async () => {
     // приёмка зоны «думпкар», второй круг: думпкар публикует объём кузова полем
     // body_volume_m3 (все 25 моделей), а карточка читала только hopper_volume_m3 —
     // строка объёма не появлялась вовсе, хотя сервер его отдаёт
@@ -288,7 +289,7 @@ describe("ModelCardPanel", () => {
   it("карточка цистерны показывает объём котла, а не молчит (v85)", async () => {
     vi.mocked(api.modelCard).mockResolvedValue(TANK_CARD);
     render(<ModelCardPanel wagonId="15-1755" />);
-    await waitFor(() => expect(screen.getByText("Цистерна модели 15-1755 (для светлых нефтепродуктов)")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("15-1755 (светлые нефтепродукты)")).toBeInTheDocument());
     expect(screen.getByText("Объём котла, м³")).toBeInTheDocument();
     expect(screen.getByText("87")).toBeInTheDocument();
     // объём кузова у цистерны не придумывается

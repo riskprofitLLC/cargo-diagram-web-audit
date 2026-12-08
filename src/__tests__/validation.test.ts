@@ -193,7 +193,7 @@ describe("валидация запроса (аудит, пункт 12)", () => 
     expect(validateWarnings(base([boxItem()]), tank)).toEqual([]);
     // модель без названия в справочнике называется номером
     const noName: WagonInfo = { ...tank, name: undefined };
-    expect(validateWarnings(base([liquid]), noName)[0]).toContain("13-1163");
+    expect(validateWarnings(base([liquid]), noName)[0]).toContain("13-1163 (нефтепродукты, химия)");
   });
 
   it("указанная нагрузка сверху — предупреждений нет", () => {

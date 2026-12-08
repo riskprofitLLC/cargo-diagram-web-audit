@@ -56,7 +56,7 @@ vi.mock("../../api/client", () => ({
     covered: "Крытые вагоны",
     open: "Открытый подвижной состав",
     gondola: "Полувагоны",
-    dumpcar: "Думкары",
+    dumpcar: "Думпкары",
     tank: "Цистерны",
     hopper: "Хопперы",
   },
@@ -119,14 +119,14 @@ describe("Catalog — поиск, выбор модели и сводка тип
     const { Catalog } = await import("../Catalog");
     const onSelectWagon = vi.fn();
     render(<Catalog onSelectWagon={onSelectWagon} />);
-    await userEvent.click(screen.getByRole("button", { name: "Рассчитать модель 19-752" }));
+    await userEvent.click(screen.getByRole("button", { name: "Рассчитать модель 19-752 (зерно)" }));
     expect(onSelectWagon).toHaveBeenCalledWith("19-752");
   });
 
   it("без обработчика выбора кнопка модели не роняет страницу", async () => {
     const { Catalog } = await import("../Catalog");
     render(<Catalog />);
-    await userEvent.click(screen.getByRole("button", { name: "Рассчитать модель 11-217" }));
+    await userEvent.click(screen.getByRole("button", { name: "Рассчитать модель 11-217 (ящики, мешки, паллеты)" }));
     expect(rows()).toContain("11-217");
   });
 

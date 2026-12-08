@@ -95,7 +95,7 @@ describe("WagonsForPanel", () => {
     const select = screen.getByRole("combobox") as HTMLSelectElement;
     const dumpcar = [...select.options].find((o) => o.value === "dumpcar");
     expect(dumpcar).toBeDefined();
-    expect(dumpcar?.title).toMatch(/думкар/i);
+    expect(dumpcar?.title).toMatch(/думпкар/i);
   });
 
   it("показывает индикатор загрузки при смене категории", async () => {
@@ -120,7 +120,7 @@ describe("WagonsForPanel", () => {
     vi.mocked(api.wagonsFor).mockResolvedValue(MOCK_WAGONS);
     render(<WagonsForPanel />);
     await waitFor(() => expect(screen.getByText("Подходит вагонов: 3")).toBeInTheDocument());
-    expect(screen.getByText(/Крытый вагон модели 11-217/)).toBeInTheDocument();
+    expect(screen.getByText(/11-217/)).toBeInTheDocument();
     expect(screen.getByText("68")).toBeInTheDocument();
     // "32" встречается несколько раз — проверяем, что есть хотя бы один
     expect(screen.getAllByText("32").length).toBeGreaterThan(0);
@@ -156,7 +156,7 @@ describe("WagonsForPanel", () => {
     });
     render(<WagonsForPanel />);
     await waitFor(() => expect(screen.getByText("Подходит вагонов: 1")).toBeInTheDocument());
-    const typeCell = screen.getByText(/модель 99-999/).closest("tr")!.querySelectorAll("td")[1];
+    const typeCell = screen.getByText("99-999").closest("tr")!.querySelectorAll("td")[1];
     expect(typeCell).not.toHaveAttribute("title");
   });
 
@@ -200,7 +200,7 @@ describe("WagonsForPanel", () => {
   });
 
   it("показывает таймаут как ошибку загрузки (промис не резолвится)", async () => {
-    vi.mocked(api.wagonsFor).mockImplementation(() => new Promise(() => {})); // never resolves
+    vi.mocked(api.wagonsFor).mockImplementation(() => new Promise(() => {})); // промис не резолвится
     render(<WagonsForPanel />);
     // компонент не падает, показывает заголовок и индикатор вместо пустоты
     expect(screen.getByText("Чем можно возить")).toBeInTheDocument();

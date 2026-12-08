@@ -137,7 +137,7 @@ describe("RecommendPanel", () => {
     const { container } = render(<RecommendPanel req={REQ} />);
     const btn = screen.getByRole("button", { name: /порекомендовать/i });
     await act(async () => { btn.click(); });
-    await waitFor(() => expect(screen.getByText(/^Крытый вагон модели 11-217 \(универсальный\) ★/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^11-217 \(ящики, мешки, паллеты\) ★/)).toBeInTheDocument());
     // звезда дублируется словом для скринридера
     expect(screen.getByText("рекомендуемая модель")).toBeInTheDocument();
     expect(screen.getByText("20.6%")).toBeInTheDocument();
@@ -197,10 +197,10 @@ describe("RecommendPanel", () => {
     const { container } = render(<RecommendPanel req={REQ} />);
     const btn = screen.getByRole("button", { name: /порекомендовать/i });
     await act(async () => { btn.click(); });
-    await waitFor(() => expect(screen.getByText(/^Крытый вагон модели 11-217 \(универсальный\) ★/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^11-217 \(ящики, мешки, паллеты\) ★/)).toBeInTheDocument());
     // причина названа числами таблицы. Число вагонов у обеих моделей равно —
     // «вагонов нужно меньше» было бы ложным выигрышем, его причина не называет
-    expect(container.textContent).toContain("Рекомендуем Крытый вагон модели 11-217");
+    expect(container.textContent).toContain("Рекомендуем 11-217");
     expect(container.textContent).not.toContain("вагонов нужно меньше");
     expect(container.textContent).toContain("загрузка выше (20.6%)");
   });
@@ -222,7 +222,7 @@ describe("RecommendPanel", () => {
     const { container } = render(<RecommendPanel req={REQ} />);
     const btn = screen.getByRole("button", { name: /порекомендовать/i });
     await act(async () => { btn.click(); });
-    await waitFor(() => expect(screen.getByText(/^Крытый вагон модели 11-217 \(универсальный\) ★/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^11-217 \(ящики, мешки, паллеты\) ★/)).toBeInTheDocument());
     const text = container.textContent ?? "";
     // сокращения расшифровываются, служебный код раздела заменён прочерком
     expect(text).toContain("глава 11 (крытый вагон) / глава 5 (открытый вагон)");
@@ -238,7 +238,7 @@ describe("RecommendPanel", () => {
     const { container } = render(<RecommendPanel req={REQ} />);
     const btn = screen.getByRole("button", { name: /порекомендовать/i });
     await act(async () => { btn.click(); });
-    await waitFor(() => expect(screen.getByText(/^Крытый вагон модели 11-217/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^11-217/)).toBeInTheDocument());
     expect(container.textContent).not.toContain("Рекомендуем");
   });
 
@@ -296,12 +296,12 @@ describe("RecommendPanel", () => {
     await act(async () => { btn.click(); });
     await waitFor(() => expect(screen.getByText("Сравнение вагонов (2)")).toBeInTheDocument());
     // строка сравнения приходит без названия — берём его из справочника панели
-    expect(screen.getByText(/Крытый вагон модели 11-217 \(универсальный\) ★/)).toBeInTheDocument();
+    expect(screen.getByText(/11-217 \(ящики, мешки, паллеты\) ★/)).toBeInTheDocument();
     expect(screen.getByText("рекомендуемая модель")).toBeInTheDocument();
     // причина выбора — из чисел таблицы, а не общая фраза. В этом ответе вторая
     // модель требует двух вагонов — преимущество строгое, «меньше» называется
     // причина называет модель полным названием из справочника, не голым кодом
-    expect(screen.getByText(/Крытый вагон модели 11-217 \(универсальный\): вагонов нужно меньше \(1\), загрузка выше/)).toBeInTheDocument();
+    expect(screen.getByText(/11-217 \(ящики, мешки, паллеты\): вагонов нужно меньше \(1\), загрузка выше/)).toBeInTheDocument();
     expect(screen.getByText(/загрузка выше \(20\.6%\)/)).toBeInTheDocument();
     expect(screen.getByText(/крепежа меньше \(24\.8 кг\)/)).toBeInTheDocument();
   });
@@ -320,11 +320,9 @@ describe("RecommendPanel", () => {
     await act(async () => { screen.getByRole("button", { name: /сравнить вагоны/i }).click(); });
     await waitFor(() => expect(screen.getByText("Сравнение вагонов (2)")).toBeInTheDocument());
     const cmpCells = [...container.querySelectorAll("table")][1].querySelectorAll("tbody tr td:first-child");
-    // названия пришли из рекомендации, а не из справочника панели
-    expect(cmpCells[0].textContent).toContain("Крытый вагон");
-    // подпись сравнения теперь та же, что у рекомендации (сид), а не «модель NNN»
-    expect(cmpCells[0].textContent).toContain("Крытый вагон модели 11-217");
-    expect(cmpCells[1].textContent).toContain("Платформа");
+    // подпись сравнения та же, что у рекомендации (сид), а не «модель NNN»
+    expect(cmpCells[0].textContent).toContain("11-217");
+    expect(cmpCells[1].textContent).toContain("13-401");
     expect(cmpCells[1].textContent).not.toMatch(/^модель /);
   });
 
@@ -344,7 +342,7 @@ describe("RecommendPanel", () => {
     const btn = screen.getByRole("button", { name: /порекомендовать/i });
     await act(async () => { btn.click(); });
     // строка сравнения приходит без названия — берём его из справочника панели
-    await waitFor(() => expect(screen.getByText(/^Крытый вагон модели 11-217 \(универсальный\) ★/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^11-217 \(ящики, мешки, паллеты\) ★/)).toBeInTheDocument());
     expect(screen.getByText("рекомендуемая модель")).toBeInTheDocument();
     const th = screen.getAllByRole("columnheader");
     expect(th.length).toBeGreaterThan(0);
@@ -402,8 +400,8 @@ describe("CompareView (SSR)", () => {
       hardware_mass_total_t: 0.02,
       tie_points_available: false,
     };
-    const withName = render(<CompareView rows={[row]} names={{ "16-1881": "Крытый вагон 16-1881" }} />);
-    expect(withName.container.textContent).toContain("Крытый вагон 16-1881");
+    const withName = render(<CompareView rows={[row]} names={{ "16-1881": "Крытый вагон модели 16-1881" }} />);
+    expect(withName.container.textContent).toContain("16-1881");
     expect(withName.container.textContent).not.toContain("модель 16-1881");
     // без имён из рекомендации — прежнее поведение: справочник панели
     const without = render(<CompareView rows={[row]} />);

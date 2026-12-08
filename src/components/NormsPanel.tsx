@@ -7,6 +7,7 @@ import { formatApiError } from "../api/errors";
 // статусы словами через общий чип: терминология из волны v82 плюс подписи выпуска
 import { COMPLIANCE_LABEL, NORMS_STATUS_LABEL, checkLabel, statusChip } from "./status";
 import { APPLICABILITY_KEY, meansNameText, normRefText, WAGON_KIND_LABEL, productionStatusLabel } from "./labels";
+import { EmptyState, Panel } from "./ui";
 import type { Plan, NormsForWagonResponse } from "../api/types";
 
 interface Props {
@@ -58,26 +59,23 @@ export function NormsPanel({ plan, wagonId, kind }: Props) {
 
   if (loading) {
     return (
-      <section className="panel norms">
-        <div className="head"><h2>Проверка по правилам перевозки</h2></div>
-        <div className="body pad"><p className="muted">Загрузка…</p></div>
-      </section>
+      <Panel title="Проверка по правилам перевозки" className="norms">
+        <p className="muted">Загрузка…</p>
+      </Panel>
     );
   }
   if (error) {
     return (
-      <section className="panel norms">
-        <div className="head"><h2>Проверка по правилам перевозки</h2></div>
-        <div className="body pad"><p className="error" role="alert">Не загружен: {error}</p></div>
-      </section>
+      <Panel title="Проверка по правилам перевозки" className="norms">
+        <p className="error" role="alert">Не загружен: {error}</p>
+      </Panel>
     );
   }
   if (!norms) {
     return (
-      <section className="panel norms">
-        <div className="head"><h2>Проверка по правилам перевозки</h2></div>
-        <div className="body pad"><p className="muted">Данные недоступны</p></div>
-      </section>
+      <Panel title="Проверка по правилам перевозки" className="norms">
+        <EmptyState title="Данные недоступны" />
+      </Panel>
     );
   }
 
@@ -86,19 +84,20 @@ export function NormsPanel({ plan, wagonId, kind }: Props) {
     : [];
 
   return (
-    <section className="panel norms">
-      <div className="head">
-        <h2>Проверка по правилам перевозки</h2>
-        {plan && (
+    <Panel
+      className="norms"
+      title="Проверка по правилам перевозки"
+      actions={
+        plan && (
           <span className="muted" title={`${plan.norms.norms_status} · ${plan.norms.compliance_status}`}>
             {/* коды статусов — в подсказке, на виду слова */}
             {statusChip(NORMS_STATUS_LABEL as Record<string, string>, plan.norms.norms_status).text}
             {" · "}
             схема: {statusChip(COMPLIANCE_LABEL as Record<string, string>, plan.norms.compliance_status).text}
           </span>
-        )}
-      </div>
-      <div className="body pad">
+        )
+      }
+    >
         {chapters.length > 0 ? (
           <>
             <h3>Применимые главы правил перевозки (ТУ ЦМ-943)</h3>
@@ -108,7 +107,7 @@ export function NormsPanel({ plan, wagonId, kind }: Props) {
             </ul>
           </>
         ) : (
-          <p className="muted">Для этого типа груза и вагона применимые главы не определены</p>
+          <EmptyState title="Для этого типа груза и вагона применимые главы не определены" />
         )}
         {norms.fastening_scheme && (
           <>
@@ -136,7 +135,6 @@ export function NormsPanel({ plan, wagonId, kind }: Props) {
         {norms.withdrawal_estimate && (
           <p className="muted">Оценка вывода: {norms.withdrawal_estimate.note ?? "—"}</p>
         )}
-      </div>
-    </section>
+    </Panel>
   );
 }
