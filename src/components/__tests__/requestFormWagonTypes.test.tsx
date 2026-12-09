@@ -99,7 +99,7 @@ describe("группы моделей в выборе вагона", () => {
 describe("категория груза у вагонов без отдельных мест", () => {
   it("у крытого вагона категория выбирается формой груза — отдельного поля нет", () => {
     mount("11-217");
-    expect(screen.queryByLabelText(/категория груза/)).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /категория груза/ })).toBeNull();
   });
 
   it("думпкар: объём кузова из паспорта назван, а не «не опубликован производителем»", () => {
@@ -188,7 +188,7 @@ describe("категория груза у вагонов без отдельн�
     for (const id of ["15-1755", "19-752", "31-673"]) {
       cleanup();
       mount(id);
-      const sel = screen.getByLabelText(/категория груза/) as HTMLSelectElement;
+      const sel = screen.getByRole("combobox", { name: /категория груза/ }) as HTMLSelectElement;
       expect(sel, id).toBeInTheDocument();
       // в списке есть наливные, насыпные и кусковые категории
       const values = Array.from(sel.options).map((o) => o.value);

@@ -240,7 +240,7 @@ a:hover { text-decoration: underline; }
 /* кнопки полосы разделов не сжимаются и не переносятся: семь подписей остаются
    читаемыми одной строкой, а всё лишнее уходит в прокрутку полосы */
 .tabs .btn { flex: none; }
-.btn:hover { border-color: var(--accent); }
+.btn:hover { border-color: var(--border-strong); }
 .btn:disabled { opacity: 0.55; cursor: default; }
 .btn.primary { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; font-weight: 600; }
 .btn.primary:hover { background: var(--accent); }
@@ -272,9 +272,11 @@ a:hover { text-decoration: underline; }
 .sidebar {
   width: 360px; min-width: 320px; overflow-y: auto;
   border-right: 1px solid var(--border); background: var(--surface-1);
-  padding: 14px;
+  padding: var(--sp-4);
 }
-.field { display: block; margin-bottom: 10px; }
+/* кнопки в левой колонке — цель касания не меньше 40 px */
+.sidebar .btn { min-height: 40px; }
+.field { display: block; margin-bottom: 12px; }
 .field-label { display: block; font-size: 12px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
 
 /* --- всплывающее пояснение (Hint): клик на телефоне, hover/focus на десктопе --- */
@@ -287,7 +289,8 @@ a:hover { text-decoration: underline; }
 }
 /* область нажатия крупнее видимого кружка — цель не меньше 28 px по диагонали */
 .hint-btn::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; }
-.hint-btn:hover, .hint-wrap.open .hint-btn, .hint-wrap:focus-within .hint-btn { color: var(--accent); border-color: var(--accent); }
+.hint-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.hint-wrap.open .hint-btn, .hint-wrap:focus-within .hint-btn { color: var(--accent); border-color: var(--accent); }
 .hint-pop {
   display: none; position: absolute; z-index: 40; left: 0; top: 26px;
   width: 250px; max-width: 72vw; padding: 8px 10px;
@@ -295,8 +298,8 @@ a:hover { text-decoration: underline; }
   box-shadow: var(--shadow-2); font-size: 12px; font-weight: 400; color: var(--text-dim);
   line-height: 1.45; text-transform: none; letter-spacing: normal;
 }
-.hint-wrap:hover .hint-pop, .hint-wrap:focus-within .hint-pop, .hint-wrap.open .hint-pop { display: block; }
-.wagon-info { border: 1px solid var(--border); background: var(--surface-2); border-radius: var(--r-md); padding: 8px 10px; font-size: 12px; color: var(--text-dim); line-height: 1.5; margin: -2px 0 12px; }
+.hint-wrap.open .hint-pop { display: block; }
+.wagon-info { border: 1px solid var(--border); background: var(--surface-2); border-radius: var(--r-md); padding: var(--sp-3); font-size: 12px; color: var(--text-dim); line-height: 1.5; margin: 0 0 var(--sp-3); }
 .wagon-info b { color: var(--text); font-family: var(--mono); font-weight: 600; }
 .wagon-info-title { font-weight: 600; color: var(--text); margin-bottom: 4px; }
 .wagon-info > div + div { margin-top: 4px; }
@@ -317,21 +320,41 @@ input[type="checkbox"] { width: auto; }
 label.field:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; min-height: 26px; }
 .field-error { color: var(--bad-text); font-size: 12px; margin: 4px 0 0; }
 
-.item-card { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 10px; margin-bottom: 10px; background: var(--surface-2); }
-/* свёрнутая строка позиции списка и кнопка раскрытия правки */
-.item-card .item-summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; flex: 1; min-width: 0; }
+.item-card { border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--sp-3); margin-bottom: var(--sp-3); background: var(--surface-2); }
+/* свёрнутая строка позиции: кнопка-итог (имя, габариты, чипы) + действия */
+.item-card .item-summary {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex: 1; min-width: 0;
+  background: none; border: none; padding: 6px 8px; margin: 0; cursor: pointer; min-height: 40px;
+  text-align: left; font: inherit; border-radius: var(--r-md);
+}
+.item-card .item-summary:hover { background: var(--surface-3); }
+.item-card .item-summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .item-card .item-summary-name { font-weight: 600; color: var(--text); font-size: 13px; }
 .item-card .item-summary-dims { color: var(--text-dim); font-family: var(--mono); font-size: 12px; }
-.item-card .item-toggle {
-  background: none; border: none; cursor: pointer; color: var(--text-dim);
-  font-size: 12px; padding: 6px 8px; min-height: 26px; white-space: nowrap;
+.item-card .item-chips { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.item-card .item-chip {
+  font-size: 11px; line-height: 1; padding: 3px 7px; border-radius: 999px;
+  border: 1px solid var(--border-strong); color: var(--text-dim); background: var(--surface-3);
+  white-space: nowrap;
 }
-.item-card .item-toggle:hover { color: var(--accent-text); }
+.item-card .item-chevron { color: var(--text-dim); font-size: 12px; margin-left: auto; }
+/* кнопки-иконки в строке позиции: цель касания не меньше 40 px */
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; min-height: 40px; border-radius: var(--r-md);
+  background: none; border: 1px solid transparent; color: var(--text-dim);
+  font-size: 15px; cursor: pointer; flex: none;
+}
+.icon-btn:hover { background: var(--surface-3); color: var(--text); }
+.icon-btn.danger { color: var(--bad-text); }
+.icon-btn.danger:hover { background: var(--bad-bg); color: var(--bad-text); }
+.icon-btn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 /* блок правки позиции скрыт, когда строка свёрнута */
 .item-card .item-body.collapsed { display: none; }
-.item-card .item-head { display: flex; gap: 6px; align-items: flex-start; }
+.item-card .item-head { display: flex; gap: var(--sp-2); align-items: center; }
+.item-card .item-name-field { margin-bottom: var(--sp-2); }
 /* числовые поля позиции не пять в ряд: сетка подстраивается под ширину колонки формы */
-.item-card .num-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin-top: 8px; }
+.item-card .num-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--sp-2); margin-top: var(--sp-2); }
 .subfield { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .subfield.grow { flex: 1; }
 .sub-label { font-size: 12px; color: var(--text-dim); line-height: 1.25; }
@@ -339,10 +362,6 @@ label.field:has(> input[type="checkbox"]) { display: flex; align-items: center; 
 .item-card .meta { display: flex; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--text-dim); align-items: center; flex-wrap: wrap; }
 .item-card .meta label { display: flex; gap: 4px; align-items: center; cursor: pointer; }
 .item-card .meta input[type="number"] { width: 64px; padding: 3px 6px; font-size: 12px; }
-/* удаление места — тоже цель касания, а не мелкий крестик */
-.item-card .del { color: var(--bad-text); background: none; border: none; cursor: pointer; font-size: 12px; padding: 6px 8px; min-height: 26px; }
-.item-card .copy { color: var(--text-dim); background: none; border: none; cursor: pointer; font-size: 13px; padding: 6px 8px; min-height: 26px; }
-.item-card .copy:hover { color: var(--accent); }
 .catalog-filter { max-width: 420px; margin-bottom: 12px; }
 /* группа каталога — та же кнопка дизайн-системы, а не браузерная по умолчанию:
    иначе заголовок группы мелкий и не попадёт под палец */
@@ -360,41 +379,137 @@ label.field:has(> input[type="checkbox"]) { display: flex; align-items: center; 
   padding: 10px 0; border-top: 1px solid var(--border); margin-bottom: 0;
 }
 
-/* --- пошаговая форма расчёта (этап 3) --- */
-.form-step { margin-bottom: var(--sp-3); }
+/* --- пошаговая форма расчёта: шаги-карточки с номером и липкий футер --- */
+.form-step { margin-bottom: var(--sp-4); }
 .step-title {
   font-size: var(--fs-md); font-weight: 600; color: var(--text);
   margin: var(--sp-2) 0; padding-bottom: var(--sp-1);
   border-bottom: 1px solid var(--border);
 }
-.step-subtitle {
-  font-size: var(--fs-sm); font-weight: 600; color: var(--text-dim);
-  margin: var(--sp-2) 0 var(--sp-1);
+/* шапка шага — кнопка во всю ширину: номер-чип, название, итог свёрнутого шага */
+.step-head {
+  display: flex; align-items: center; gap: var(--sp-2); width: 100%;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--r-lg); padding: var(--sp-2) var(--sp-3);
+  cursor: pointer; text-align: left; font: inherit; color: var(--text);
+  min-height: 44px;
 }
-/* итог по грузу строкой: типы, места, масса и остаток грузоподъёмности */
-.cargo-summary {
+.step-head:hover { border-color: var(--border-strong); }
+.step-head:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.step-num {
+  flex: none; width: 26px; height: 26px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surface-3); border: 1px solid var(--border-strong);
+  font-size: var(--fs-sm); font-weight: 700; color: var(--text-dim);
+}
+.step-head[aria-expanded="true"] .step-num { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; }
+.step-head-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+/* строка шапки шага с пояснением: кнопка занимает всю ширину, «?» — справа от неё */
+.step-head-row { display: flex; align-items: center; gap: var(--sp-2); }
+.step-head-row .step-head { flex: 1; width: auto; }
+.step-head-hint { flex: none; display: inline-flex; }
+.step-head .step-title { border-bottom: none; margin: 0; padding: 0; font-size: var(--fs-md); }
+.step-summary { font-size: var(--fs-sm); color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step-toggle { flex: none; font-size: var(--fs-md); color: var(--text-dim); line-height: 1; }
+.step-body { padding: var(--sp-3) var(--sp-1) 0; }
+.step-body.collapsed { display: none; }
+/* статус комплекта одной строкой + тонкая полоса загрузки вагона */
+.load-status {
+  display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap;
   font-size: var(--fs-sm); color: var(--text);
   background: var(--surface-2); border: 1px solid var(--border);
-  border-radius: var(--r-md); padding: var(--sp-2); margin: 0 0 var(--sp-2);
+  border-radius: var(--r-md); padding: var(--sp-3); margin-bottom: var(--sp-3);
 }
-/* действия шага: кнопка позиции и выборы справочника/комплекта в одном ряду */
-.step-actions {
-  display: flex; gap: var(--sp-2); align-items: flex-end;
-  flex-wrap: wrap; margin-bottom: var(--sp-2);
+.load-status.over { border-color: var(--bad); }
+.load-status-text { font-family: var(--mono); }
+.load-status.over .load-status-text { color: var(--bad-text); font-weight: 600; }
+.load-bar { flex: 1 1 100%; height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
+.load-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width var(--dur) var(--ease); }
+.load-status.over .load-bar-fill { background: var(--bad); }
+/* предупреждение — жёлтый чип с тултипом, не абзац */
+.warn-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: var(--fs-sm); color: var(--warn-text);
+  background: var(--warn-bg); border: 1px solid var(--warn);
+  border-radius: 999px; padding: 2px 8px; white-space: nowrap;
 }
-.step-actions .field { flex: 1 1 160px; margin-bottom: 0; }
-.step-actions .btn { flex: 0 0 auto; min-height: 34px; }
-/* «Дополнительно» свёрнуто по умолчанию — редкие настройки не занимают место шагов */
-.form-more {
-  border: 1px solid var(--border); border-radius: var(--r-md);
-  padding: var(--sp-2); margin-bottom: var(--sp-2);
+.warn-chip-text { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+/* пустое состояние: приглашение добавить первый груз */
+.empty-cargo {
+  display: flex; flex-direction: column; align-items: center; gap: var(--sp-2);
+  text-align: center; padding: var(--sp-5) var(--sp-4);
+  border: 1px dashed var(--border-strong); border-radius: var(--r-lg);
+  margin-bottom: var(--sp-3);
 }
-.form-more summary {
-  cursor: pointer; font-size: var(--fs-sm); font-weight: 600;
-  color: var(--text-dim);
-  min-height: 28px; display: flex; align-items: center; gap: 6px;
+.empty-cargo-text { margin: 0; color: var(--text-dim); font-size: var(--fs-md); }
+.empty-cargo-icon { color: var(--text-faint); }
+/* единая кнопка «+ Груз» и её меню */
+.add-cargo { position: relative; margin-bottom: var(--sp-2); }
+.add-cargo-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; font-weight: 600; }
+.add-cargo-plus { font-size: var(--fs-lg); line-height: 1; }
+.add-cargo-menu {
+  position: absolute; z-index: 30; top: calc(100% + 4px); left: 0;
+  min-width: 280px; max-width: min(360px, 90vw);
+  background: var(--surface-1); border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-2);
+  padding: var(--sp-1); display: flex; flex-direction: column; gap: 2px;
 }
-.form-more[open] summary { color: var(--text); margin-bottom: var(--sp-2); }
+.add-cargo-item {
+  display: flex; flex-direction: row; align-items: center; gap: var(--sp-2); text-align: left;
+  background: none; border: none; border-radius: var(--r-md);
+  padding: var(--sp-2); cursor: pointer; color: var(--text); font: inherit;
+  min-height: 44px;
+}
+.add-cargo-item-icon { flex: none; color: var(--text-dim); display: inline-flex; }
+.add-cargo-item:hover, .add-cargo-item:focus-visible { background: var(--surface-3); }
+.add-cargo-item-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.add-cargo-item-title { font-size: var(--fs-md); font-weight: 600; }
+.add-cargo-item-desc { font-size: var(--fs-sm); color: var(--text-dim); }
+.add-cargo-panel { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1); }
+.add-cargo-panel-head { display: flex; align-items: center; gap: var(--sp-2); }
+.add-cargo-back {
+  background: none; border: 1px solid var(--border); border-radius: var(--r-md);
+  color: var(--text-dim); width: 40px; height: 40px; cursor: pointer; font-size: var(--fs-md);
+}
+.add-cargo-back:hover { color: var(--text); border-color: var(--border-strong); }
+.add-cargo-panel-title { font-size: var(--fs-md); font-weight: 600; }
+.add-cargo-search {
+  flex: 1; min-width: 0; padding: 6px 10px; font: inherit; font-size: var(--fs-sm); min-height: 40px;
+  color: var(--text); background: var(--surface-2);
+  border: 1px solid var(--control-border); border-radius: var(--r-md);
+}
+.add-cargo-search:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.add-cargo-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip-btn { cursor: pointer; font: inherit; display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; }
+.chip-btn.active { border-color: var(--accent); color: var(--accent-text); background: var(--surface-3); }
+.add-cargo-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.add-cargo-empty { margin: 0; padding: var(--sp-2); color: var(--text-dim); font-size: var(--fs-sm); }
+.add-cargo-preset {
+  display: flex; flex-direction: column; gap: 2px; text-align: left;
+  background: none; border: none; border-radius: var(--r-md);
+  padding: var(--sp-2); cursor: pointer; color: var(--text); font: inherit;
+  min-height: 44px; justify-content: center;
+}
+.add-cargo-preset:hover, .add-cargo-preset:focus-visible { background: var(--surface-3); }
+.add-cargo-preset-title { font-size: var(--fs-sm); font-weight: 600; }
+.add-cargo-preset-dims { font-size: var(--fs-sm); color: var(--text-dim); font-family: var(--mono); }
+/* липкий футер: одна большая кнопка расчёта или прогресс */
+.form-footer {
+  position: sticky; bottom: 0; background: var(--surface-1);
+  border-top: 1px solid var(--border); padding: var(--sp-3) 0; margin-top: var(--sp-3);
+}
+.form-footer-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.btn-xl { min-height: 44px; font-size: var(--fs-lg); padding: 10px 18px; width: 100%; }
+.run-progress { height: 3px; border-radius: 2px; background: var(--surface-3); overflow: hidden; margin-bottom: var(--sp-2); }
+.run-progress-bar {
+  height: 100%; width: 40%; background: var(--accent); border-radius: 2px;
+  animation: run-progress-slide 1.2s ease-in-out infinite alternate;
+}
+@keyframes run-progress-slide { from { margin-left: 0; } to { margin-left: 60%; } }
+.run-elapsed { font-size: var(--fs-sm); color: var(--text-dim); font-family: var(--mono); }
+/* блок сцепа: отдельная карточка внутри шага */
+.coupling-block { border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--sp-2); margin-bottom: var(--sp-2); }
+.coupling-block h2 { font-size: var(--fs-md); margin: 0 0 var(--sp-2); }
 /* поиск модели и карточка выбранной модели */
 .wagon-picker .wagon-card { margin-top: var(--sp-2); }
 
@@ -625,9 +740,14 @@ tr.best td { background: var(--warn-bg); font-weight: 600; }
   /* числовые поля позиции на телефоне — два столбца: подписи перестают рваться,
      а пять в ряд не влезают в 390 px */
   .item-card .num-grid { grid-template-columns: repeat(2, 1fr); }
-  /* шаги формы и действия шага — во всю ширину колонки */
-  .step-actions { flex-direction: column; align-items: stretch; }
-  .step-actions .btn { width: 100%; }
+  /* шаги формы — во всю ширину колонки */
+  .step-head { padding: var(--sp-2); }
+  .step-summary { white-space: normal; }
+  /* пояснение шага на узком экране — своей строкой во всю ширину:
+     в одну строку с кнопкой поповер уезжал за правый край */
+  .step-head-row { flex-wrap: wrap; }
+  .step-head-hint { flex: 1 1 100%; }
+  .step-head-hint .hint-pop { width: 100%; max-width: none; }
   /* на узком экране каталог моделей показываем без горизонтальной прокрутки:
      второстепенные колонки убираем, ключевые остаются */
   .catalog table.data .col-secondary,
@@ -643,11 +763,11 @@ tr.best td { background: var(--warn-bg); font-weight: 600; }
   .item-card .num-grid .subfield:has(.hint-btn:focus) { grid-column: 1 / -1; }
   .hint-pop {
     position: static; display: none;
-    width: auto; max-width: none;
+    /* без ограничения ширины поповер растягивал родителя на всю длину текста
+       (1700+ px) и уезжал за экран — ограничиваем шириной колонки */
+    width: auto; max-width: min(320px, 90vw);
     margin: 6px 0 2px; padding: 8px 10px;
   }
-  .hint-wrap:hover .hint-pop,
-  .hint-wrap:focus-within .hint-pop,
   .hint-wrap.open .hint-pop { display: block; }
   /* плотность таблиц оболочки на узком экране — одна для всех её таблиц */
   table.data,

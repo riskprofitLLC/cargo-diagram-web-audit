@@ -85,8 +85,8 @@ describe("Стили: цели касания не меньше комфортн
   });
 
   it("удаление и копирование места — высота не меньше 26 px", () => {
-    expect(cssPx(theme, ".item-card .del", "min-height")).toBeGreaterThanOrEqual(26);
-    expect(cssPx(theme, ".item-card .copy", "min-height")).toBeGreaterThanOrEqual(26);
+    // кнопки строки позиции — единый класс .icon-btn (32 px)
+    expect(cssPx(theme, ".icon-btn", "min-height")).toBeGreaterThanOrEqual(26);
   });
 
   it("подпись чекбокса — цель касания не меньше 26 px", () => {

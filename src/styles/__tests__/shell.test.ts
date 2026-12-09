@@ -77,7 +77,7 @@ function over(fg: { r: number; g: number; b: number; a: number }, bg: { r: numbe
 describe("theme.css — текст оболочки читаем в обеих темах", () => {
   // статусные токены (--bad/--warn) для ТЕКСТА не годятся: на подложках темы
   // они дают 4.2–4.4:1 при требовании 4.5:1 — для текста есть *-text токены
-  const TEXT_RULES = [".error", ".field-error", ".item-card .del", ".chip.bad", ".chip.ok", ".chip.warn", ".btn.danger"];
+  const TEXT_RULES = [".error", ".field-error", ".icon-btn.danger", ".chip.bad", ".chip.ok", ".chip.warn", ".btn.danger"];
 
   it("текст причин и предупреждений взят из *-text токенов, а не статусных", () => {
     for (const sel of TEXT_RULES) {

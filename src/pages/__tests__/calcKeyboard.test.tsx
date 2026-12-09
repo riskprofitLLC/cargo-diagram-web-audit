@@ -123,6 +123,9 @@ describe("страница расчёта — клавиатурная нави�
     await user.tab();
     expect(document.activeElement).toHaveAccessibleName(/тема/i);
     await user.tab();
+    // шапка шага 1 — кнопка-переключатель шага
+    expect(document.activeElement).toHaveTextContent("Вагон");
+    await user.tab();
     // затем пояснение «?» у первого поля шага 1 и само поле — поиск модели
     expect(document.activeElement).toHaveAccessibleName("пояснение");
     await user.tab();

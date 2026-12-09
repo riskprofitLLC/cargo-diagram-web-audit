@@ -96,7 +96,7 @@ describe("CargoItemCard: ветви onPatch и volumetric-скрытия (v137 �
     render(
       <CargoItemCard item={ITEM} index={0} errors={[]} onChange={vi.fn()} onPatch={onPatch} onRemove={() => {}} categoryEditable />,
     );
-    await userEvent.selectOptions(screen.getByLabelText(/категория груза/), "liquid");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: /категория груза/ }), "liquid");
     expect(onPatch).toHaveBeenCalledWith(expect.objectContaining({ category: "liquid", kind: "box" }));
     const patch = onPatch.mock.calls[0][0] as Record<string, unknown>;
     expect(patch.length).toBeUndefined();
@@ -110,7 +110,7 @@ describe("CargoItemCard: ветви onPatch и volumetric-скрытия (v137 �
     render(
       <CargoItemCard item={ITEM} index={0} errors={[]} onChange={vi.fn()} onPatch={onPatch} onRemove={() => {}} categoryEditable />,
     );
-    await userEvent.selectOptions(screen.getByLabelText(/категория груза/), "dumpcar");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: /категория груза/ }), "dumpcar");
     expect(onPatch).toHaveBeenCalledWith(expect.objectContaining({ category: "dumpcar", kind: "box" }));
   });
 
@@ -263,10 +263,10 @@ describe("CargoItemCard: дополнительные атрибуты груз�
     const userEvent = (await import("@testing-library/user-event")).default;
     const onChange = vi.fn();
     render(<CargoItemCard item={FILLED} index={0} errors={[]} onChange={onChange} onRemove={vi.fn()} />);
-    await userEvent.setup().click(screen.getByText(/Дополнительные атрибуты груза/));
+    await userEvent.setup().click(screen.getByText(/Дополнительно:/));
     for (const [label, field] of [
       [/Диаметр, мм/, "diameter_mm"],
-      [/Высота ЦТ, мм/, "ct_height_mm"],
+      [/Высота центра тяжести, мм/, "ct_height_mm"],
       [/Выступ из связки, мм/, "unit_protrusion_mm"],
       [/Опора по длине, мм/, "support_longitudinal_mm"],
       [/Опора по ширине, мм/, "support_transverse_mm"],
@@ -290,7 +290,7 @@ describe("CargoItemCard: дополнительные атрибуты груз�
     const onChange = vi.fn();
     render(<CargoItemCard item={FILLED} index={0} errors={[]} onChange={onChange} onRemove={vi.fn()} />);
     const user = userEvent.setup();
-    await user.click(screen.getByText(/Дополнительные атрибуты груза/));
+    await user.click(screen.getByText(/Дополнительно:/));
     await user.click(screen.getByLabelText(/обледеневший лес/));
     expect(onChange).toHaveBeenCalledWith("iced", true);
     await user.click(screen.getByLabelText(/свежеокоренный лес/));
@@ -311,7 +311,7 @@ describe("CargoItemCard: объёмные грузы (v137)", () => {
     expect(document.querySelector("#cargo-0-kind")).toBeNull();
     // пояснение называет, чем считает предел сервер
     expect(document.body.textContent).toMatch(/объёмом котла|бункеров/);
-    expect(screen.getByLabelText(/категория груза/)).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: /категория груза/ })).toBeInTheDocument();
     expect(document.querySelector("#cargo-0-quantity")).not.toBeNull();
   });
 
@@ -354,7 +354,7 @@ describe("CargoItemCard", () => {
     const html = renderToStaticMarkup(
       <CargoItemCard item={ITEM} index={0} errors={[]} onChange={() => {}} onRemove={() => {}} />,
     );
-    expect(html).toContain("600 × 400 × 400 мм · 10 шт · 20 кг");
+    expect(html).toContain("600×400×400 · 20 кг × 10");
     expect(html).toContain('aria-expanded="true"');
   });
 
@@ -694,7 +694,7 @@ describe("CargoItemCard — смена категории (v70)", () => {
     render(
       <CargoItemCard item={ITEM} index={0} errors={[]} onChange={onChange} onRemove={() => {}} categoryEditable />,
     );
-    await userEvent.selectOptions(screen.getByLabelText(/категория груза/), "metal");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: /категория груза/ }), "metal");
     expect(onChange).toHaveBeenCalledWith("category", "metal");
   });
 
@@ -707,10 +707,10 @@ describe("CargoItemCard — смена категории (v70)", () => {
     render(
       <CargoItemCard item={ITEM} index={0} errors={[]} onChange={vi.fn()} onPatch={onPatch} onRemove={() => {}} categoryEditable />,
       );
-      await userEvent.selectOptions(screen.getByLabelText(/категория груза/), "bulk");
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: /категория груза/ }), "bulk");
       expect(onPatch).toHaveBeenCalledWith({ category: "bulk", kind: "box", stackable: false, max_load_on_top: 0 });
       onPatch.mockClear();
-      await userEvent.selectOptions(screen.getByLabelText(/категория груза/), "liquid");
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: /категория груза/ }), "liquid");
       expect(onPatch).toHaveBeenCalledWith({ category: "liquid", kind: "box", stackable: false, max_load_on_top: 0 });
       });
 });

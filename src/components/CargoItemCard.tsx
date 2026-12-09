@@ -8,6 +8,23 @@ import { CORE_ORIENTATIONS, ORIENTATION_LABEL } from "./reasons";
 import { CARGO_CATEGORIES } from "../api/cargo";
 import { Hint } from "./Hint";
 
+// короткие подписи формы груза для чипа в свёрнутой строке
+const KIND_LABEL: Record<string, string> = {
+  box: "ящик",
+  container: "контейнер",
+  timber: "лес",
+  metal: "металл",
+  coil: "рулоны",
+  scrap: "лом",
+  wheeled: "техника",
+  tracked: "гусеничная",
+  cylinder: "цилиндр",
+  rc: "ЖБИ",
+  long: "длинномер",
+  sleeper: "шпалы",
+  bulk: "насыпь",
+};
+
 interface Props {
   item: CargoItem;
   index: number;
@@ -71,45 +88,36 @@ export function CargoItemCard({
   const typeMassText = typeMass && typeMass > 0
     ? `${item.quantity} шт × ${item.mass} кг = ${typeMass >= 1000 ? `${(typeMass / 1000).toFixed(1)} т` : `${typeMass} кг`}`
     : null;
+  // подпись формы груза для чипа в свёрнутой строке
+  const kindLabel = (item.kind && KIND_LABEL[item.kind]) || item.kind || "";
+  const categoryLabel = CARGO_CATEGORIES.find((c) => c.id === item.category)?.title ?? item.category;
   return (
     <div className="item-card">
+      {/* компактная строка: название, габариты, количество и масса; чипы формы и категории */}
       <div className="item-head">
-        {/* свёрнутая строка списка: название, габариты, количество и масса типа */}
-        <div className="item-summary">
-          <span className="item-summary-name">{cargoName}</span>
-          <span className="item-summary-dims">
-            {item.length} × {item.width} × {item.height} мм · {item.quantity} шт · {item.mass} кг
-          </span>
-        </div>
         <button
           type="button"
-          className="item-toggle"
+          className="item-summary"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
           title={open
             ? `свернуть позицию «${cargoName}» — список позиций станет компактнее`
             : `раскрыть позицию «${cargoName}» для правки`}
         >
-          {open ? "Свернуть" : "Изменить"}
-        </button>
-        <label className="subfield grow" htmlFor={`cargo-${index}-type_id`}>
-          <span className="sub-label">
-            Название{" "}
-            <Hint text="Любое ваше обозначение типа груза — например название из накладной или своё короткое имя." />
+          <span className="item-summary-name">{cargoName}</span>
+          <span className="item-summary-dims">
+            {item.length}×{item.width}×{item.height} · {item.mass} кг × {item.quantity}
           </span>
-          <input
-            id={`cargo-${index}-type_id`}
-            value={item.type_id}
-            placeholder="например, ящик с инструментом"
-            className={fieldErr("type_id") ? "invalid" : ""}
-            aria-describedby={fieldErr("type_id") ? errId("type_id") : undefined}
-            onChange={(e) => onChange("type_id", e.target.value)}
-          />
-        </label>
+          <span className="item-chips">
+            <span className="item-chip">{kindLabel}</span>
+            {categoryLabel && categoryLabel !== kindLabel && <span className="item-chip">{categoryLabel}</span>}
+          </span>
+          <span className="item-chevron" aria-hidden="true">{open ? "▾" : "▸"}</span>
+        </button>
         {onCopy && (
           <button
             type="button"
-            className="copy"
+            className="icon-btn"
             onClick={onCopy}
             title="копировать этот тип груза — в комплекте появится карточка с теми же размерами и массой и именем на одно отличающимся"
             aria-label={`копировать груз «${cargoName}»`}
@@ -119,7 +127,7 @@ export function CargoItemCard({
         )}
         <button
           type="button"
-          className="del"
+          className="icon-btn danger"
           onClick={onRemove}
           title={`убрать «${cargoName}» из запроса — другие типы груза не затрагиваются`}
           aria-label={`удалить груз «${cargoName}»`}
@@ -135,6 +143,23 @@ export function CargoItemCard({
 
       {/* правка позиции: свёрнутая строка выше остаётся видимой */}
       <div className={open ? "item-body" : "item-body collapsed"}>
+      <label className="subfield grow item-name-field" htmlFor={`cargo-${index}-type_id`}>
+        <span className="sub-label">
+          Название{" "}
+          <Hint text="Любое ваше обозначение типа груза — например название из накладной или своё короткое имя." />
+          {volumetric && (
+            <Hint text="У наливных и насыпных грузов отдельных мест нет: опишите груз одним местом — его объём сервер сверит с объёмом котла цистерны или бункеров хоппера, массу и размеры уточните по своей партии." label="про наливной и насыпной груз" />
+          )}
+        </span>
+        <input
+          id={`cargo-${index}-type_id`}
+          value={item.type_id}
+          placeholder="например, ящик с инструментом"
+          className={fieldErr("type_id") ? "invalid" : ""}
+          aria-describedby={fieldErr("type_id") ? errId("type_id") : undefined}
+          onChange={(e) => onChange("type_id", e.target.value)}
+        />
+      </label>
       <div className="num-grid">
         <>
 
@@ -225,12 +250,7 @@ export function CargoItemCard({
           />
         </label>
       </div>
-      {volumetric && (
-        <p className="hint" role="status">
-          У наливных и насыпных грузов отдельных мест нет: опишите груз одним местом — его объём сервер сверит с
-          объёмом котла цистерны или бункеров хоппера, массу и размеры уточните по своей партии.
-        </p>
-      )}
+
       {fieldErr("length") && (
         <p id={errId("length")} className="field-error">
           {fieldErr("length")}
@@ -298,7 +318,8 @@ export function CargoItemCard({
               htmlFor={`cargo-${index}-category`}
               title="категория определяет, какие правила погрузки применить; у наливных и насыпных грузов расчёт идёт по объёму кузова, отдельных мест нет"
             >
-              категория груза
+              категория груза{" "}
+              <Hint text={currentCategoryHint ?? "Груз этого вагона наливной или насыпной — отдельных мест нет. Выберите категорию груза и укажите массу: сервер считает допустимую нагрузку по объёму кузова (глава 6 ТУ ЦМ-943)."} label="что означает категория" />
               <select
                 id={`cargo-${index}-category`}
                 value={item.category}
@@ -328,8 +349,7 @@ export function CargoItemCard({
                 )}
               </select>
             </label>
-            {/* что означает выбранная категория и когда применяется — словами */}
-            {currentCategoryHint && <p className="hint">{currentCategoryHint}</p>}
+
           </>
         )}
         {!volumetric && (
@@ -529,7 +549,7 @@ export function CargoItemCard({
         <Hint text="«Можно ставить сверху» — на это место можно поставить другое. «Нагрузка сверху» — сколько килограммов выдержит место под грузом; пустое поле — без ограничения." />
         {/* v89: атрибуты груза, которые читает сервер (нормы); без них соответствующее правило не сработает */}
         <details className="cargo-attrs">
-          <summary>Дополнительные атрибуты груза (для норм)</summary>
+          <summary>Дополнительно: центр тяжести, выступы, опоры, сцеп</summary>
           <label htmlFor={`cargo-${index}-diameter_mm`} title="наружный диаметр рулона/цилиндра, мм">
             Диаметр, мм
             <input id={`cargo-${index}-diameter_mm`} type="number" min={0}
@@ -537,7 +557,7 @@ export function CargoItemCard({
                    onChange={(e) => onChange("diameter_mm", e.target.value === "" ? null : Number(e.target.value))} />
           </label>
           <label htmlFor={`cargo-${index}-ct_height_mm`} title="высота центра тяжести груза над опорной плоскостью, мм">
-            Высота ЦТ, мм
+            Высота центра тяжести, мм
             <input id={`cargo-${index}-ct_height_mm`} type="number" min={0}
                    value={item.ct_height_mm ?? ""}
                    onChange={(e) => onChange("ct_height_mm", e.target.value === "" ? null : Number(e.target.value))} />

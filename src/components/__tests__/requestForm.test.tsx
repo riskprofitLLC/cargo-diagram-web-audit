@@ -219,8 +219,11 @@ describe("RequestForm", () => {
     expect(html).toContain("Турникет");
   });
 
-  it("пресеты грузов: ящики, контейнеры, открытый ПС, техника", () => {
-    const html = renderToStaticMarkup(
+  it("пресеты грузов: ящики, контейнеры, открытый ПС, техника", async () => {
+    // справочник живёт в меню «+ Груз» → «Из справочника»: категории — русскими
+    // словами, без кодов и без сокращения «ПС» (v77)
+    const user = userEvent.setup();
+    render(
       <RequestForm
         req={REQ} wagon={WAGON} serverWagons={null}
         running={false} elapsedS={0}
@@ -228,12 +231,14 @@ describe("RequestForm", () => {
         multiMode={false} onMultiMode={noop} onSubmitMulti={noop}
       />
     );
-    expect(html).toContain("Ящики");
-    expect(html).toContain("Контейнеры (на платформу)");
-    expect(html).toContain("Открытый подвижной состав: лес и металл");
-    expect(html).toContain("Техника и специальные грузы");
+    await user.click(screen.getByRole("button", { name: "Добавить груз" }));
+    await user.click(screen.getByRole("menuitem", { name: /Из справочника/ }));
+    expect(screen.getByRole("button", { name: "Тарно-штучные грузы" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Контейнеры" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Лесоматериалы" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Техника на колёсном ходу" })).toBeInTheDocument();
     // сокращение ПС без расшифровки не показываем (v77)
-    expect(html).not.toContain("Открытый ПС");
+    expect(screen.queryByText(/Открытый ПС/)).not.toBeInTheDocument();
   });
 
   it("показывает ошибку формы, если есть", () => {

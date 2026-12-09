@@ -68,7 +68,10 @@ export const ComparePanel = memo(function ComparePanel({ req }: { req: CalcReque
                   <th scope="col">Крепёж, кг</th><th scope="col">Точки привязки</th></tr>
             </thead>
             <tbody>
-              {[...response.rows].sort((a, b) => compareWagonsById(a.wagon_id, b.wagon_id)).slice(0, 12).map((r) => (
+              {/* сервер отдаёт строки по выгодности (вагонов, затем загрузка):
+                  берём 12 лучших и сортируем их по номеру — иначе лучшая модель
+                  (звезда) могла не попасть в видимые строки */}
+              {[...response.rows].slice(0, 12).sort((a, b) => compareWagonsById(a.wagon_id, b.wagon_id)).map((r) => (
                 <tr key={r.wagon_id}
                     className={r.wagon_id === response.best ? "best" : undefined}>
                   {/* модель названием из общего словаря, а не сырым идентификатором;

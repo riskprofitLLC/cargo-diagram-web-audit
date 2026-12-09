@@ -32,7 +32,10 @@ export function RecommendView({ rec, items }: { rec: RecommendResponse; items?: 
           </tr>
         </thead>
         <tbody>
-          {[...rec.wagons].sort((a, b) => compareWagonsById(a.wagon_id, b.wagon_id)).slice(0, 10).map((w) => (
+          {/* сервер отдаёт вагоны по пригодности: берём 10 лучших и сортируем
+              их по номеру — иначе рекомендуемая модель (звезда) могла не попасть
+              в видимые строки */}
+          {[...rec.wagons].slice(0, 10).sort((a, b) => compareWagonsById(a.wagon_id, b.wagon_id)).map((w) => (
             <tr
               key={w.wagon_id}
               className={w.wagon_id === rec.recommended_wagon_id ? "best" : undefined}

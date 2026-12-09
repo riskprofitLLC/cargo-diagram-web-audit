@@ -3,23 +3,15 @@
 // свёрнутым блоком; липкая панель действий с прогрессом и отменой.
 import { memo, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { WAGON_LIST } from "../api/client";
-import { WAGON_GROUP_ORDER, compareWagonsById, wagonGroupOptionLabel } from "./labels";
-import { SET_TEMPLATES, itemsFromTemplate, type CargoSetTemplate } from "../api/cargoSets";
-import {
-  ALL_PRESETS,
-  BOX_PRESETS,
-  CONTAINER_PRESETS,
-  COIL_SCRAP_PRESETS,
-  OPEN_PS_PRESETS,
-  TECH_PRESETS,
-  itemFromPreset,
-  type CargoPreset,
-} from "../api/cargo";
+import { WAGON_GROUP_ORDER, compareWagonsById, wagonGroupOptionLabel, wagonShortLabel } from "./labels";
+import { itemsFromTemplate } from "../api/cargoSets";
+import { itemFromPreset } from "../api/cargo";
 import type { CalcRequest, CargoItem, CatalogWagon, WagonInfo } from "../api/types";
 import { buildFleet, itemName, uniqueCopyName, validateAgainstFleet, validateRequest, validateWarnings, type FieldError } from "../validation";
 import { CargoItemCard } from "./CargoItemCard";
 import { Hint } from "./Hint";
 import { WagonPicker } from "./WagonPicker";
+import { AddCargoMenu } from "./AddCargoMenu";
 
 interface Props {
   req: CalcRequest;
@@ -159,10 +151,13 @@ export const RequestForm = memo(function RequestForm({
   onSubmitMulti,
 }: Props) {
   const wagonIds = serverWagons ?? WAGON_LIST.map((w) => w.wagon_id);
-  // последний добавленный из справочника груз — под ним показываем пояснение
-  const [lastPreset, setLastPreset] = useState<CargoPreset | null>(null);
-  // выбранный шаблон комплекта: под списками объясняем, что заполнено
-  const [lastTemplate, setLastTemplate] = useState<CargoSetTemplate | null>(null);
+  // шаги формы: 1 — вагон, 2 — груз, 3 — параметры (свёрнут по умолчанию);
+  // завершённый шаг сворачивается в строку-итог с кнопкой «изменить»
+  const [step1Open, setStep1Open] = useState(true);
+  const [step2Open, setStep2Open] = useState(true);
+  const [step3Open, setStep3Open] = useState(false);
+  // меню «+ Груз»: единая точка добавления (пустая позиция / справочник / комплект)
+  const [addOpen, setAddOpen] = useState(false);
   const groups = useMemo(() => wagonGroups(wagonIds, serverTypes), [wagonIds, serverTypes]);
   // у цистерны/хоппера/думпкара груз не делится на места — категорию выбирает пользователь
   const categoryEditable = wagon.type === "tank" || wagon.type === "hopper" || wagon.open_kind === "dumpcar";
@@ -226,19 +221,33 @@ export const RequestForm = memo(function RequestForm({
     );
   }, [req.items, req.coupling?.wagons, wagon]);
 
-  // вес комплекта против грузоподъёмности выбранного вагона: остаток или перегруз словами
+  // вес комплекта против грузоподъёмности выбранного вагона: остаток или перегруз
   const totalKg = req.items.reduce(
     (s, it) => s + (Number.isFinite(it.mass) ? it.mass : 0) * (Number.isFinite(it.quantity) ? it.quantity : 0),
     0,
   );
+  const totalPlaces = req.items.reduce(
+    (s, it) => s + (Number.isFinite(it.quantity) ? it.quantity : 0),
+    0,
+  );
   const payloadKg = wagon.payload_t * 1000;
   const payloadOver = totalKg > payloadKg;
-  const payloadHint = totalKg <= 0
-    ? null
-    : payloadOver
-      ? `Перегруз ${((totalKg - payloadKg) / 1000).toFixed(1)} т — уменьшите массу или число мест, иначе сервер откажет в расчёте`
-      : `Вес комплекта ${(totalKg / 1000).toFixed(1)} т из ${wagon.payload_t} т грузоподъёмности — осталось ${((payloadKg - totalKg) / 1000).toFixed(1)} т`;
-
+  // доля грузоподъёмности для тонкой полосы загрузки (0..100)
+  const payloadPct = payloadKg > 0 ? Math.min(100, (totalKg / payloadKg) * 100) : 0;
+  // пояснение к перегрузу живёт в тултипе статуса, а не абзацем на панели
+  const overloadHint = payloadOver
+    ? `Перегруз ${((totalKg - payloadKg) / 1000).toFixed(1)} т — уменьшите массу или число мест, иначе сервер откажет в расчёте`
+    : null;
+  // русская плюрализация: 1 тип / 2 типа / 5 типов
+  const plural = (n: number, one: string, few: string, many: string) => {
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) return one;
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+    return many;
+  };
+  const cargoSummary = `${req.items.length} ${plural(req.items.length, "тип", "типа", "типов")} · ${totalPlaces} ${plural(totalPlaces, "место", "места", "мест")} · ${(totalKg / 1000).toFixed(1)} т`;
+  const wagonSummary = `${wagonShortLabel(wagon.wagon_id, wagon.name, wagon.type, wagon.open_kind)} · ${wagon.payload_t} т`;
   // функциональное обновление: несколько onChange в одном обработчике не перетирают друг друга
   const updateItem = <K extends keyof CargoItem>(i: number, key: K, value: CargoItem[K]) => {
     onChange((prev) => ({ ...prev, items: prev.items.map((it, j) => (j === i ? { ...it, [key]: value } : it)) }));
@@ -253,147 +262,96 @@ export const RequestForm = memo(function RequestForm({
         }}
       >
         {/* шаг 1: модель вагона — поиск по номеру и названию плюс карточка характеристик */}
-        <section className="form-step">
-          <h2 className="step-title">1. Вагон</h2>
-          <WagonPicker
-            value={req.wagon_id}
-            wagon={wagon}
-            groups={groups}
-            onChange={(id) => onChange({ ...req, wagon_id: id })}
-          />
+        <section className="form-step" data-step="wagon">
+          <button
+            type="button"
+            className="step-head"
+            aria-expanded={step1Open}
+            aria-controls="step-wagon-body"
+            onClick={() => setStep1Open((v) => !v)}
+          >
+            <span className="step-num" aria-hidden="true">1</span>
+            <span className="step-head-text">
+              <span className="step-title">Вагон</span>
+              {!step1Open && <span className="step-summary">{wagonSummary}</span>}
+            </span>
+            <span className="step-toggle" aria-hidden="true">{step1Open ? "▾" : "▸"}</span>
+          </button>
+          <div id="step-wagon-body" className={step1Open ? "step-body" : "step-body collapsed"}>
+            <WagonPicker
+              value={req.wagon_id}
+              wagon={wagon}
+              groups={groups}
+              onChange={(id) => onChange({ ...req, wagon_id: id })}
+            />
+          </div>
         </section>
 
-        {/* шаг 2: груз — итог строкой, действия и позиции комплекта */}
-        <section className="form-step">
-          <h2 className="step-title">2. Груз</h2>
-          {/* итог по комплекту: сколько типов и мест и сколько веса осталось до грузоподъёмности */}
-          <p className="cargo-summary" role="status">
-            Типов: {req.items.length} · мест:{" "}
-            {req.items.reduce((s, it) => s + (Number.isFinite(it.quantity) ? it.quantity : 0), 0)} · масса{" "}
-            {(totalKg / 1000).toFixed(1)} т из {wagon.payload_t} т грузоподъёмности
-          </p>
-          {/* остаток грузоподъёмности: сколько веса ещё влезает в выбранный вагон */}
-          {payloadHint && (
-            <p className={payloadOver ? "warn" : "hint"} role="status">
-              {payloadOver ? "⚠ " : ""}{payloadHint}
-            </p>
-          )}
-          <div className="step-actions">
-            <button
-              type="button"
-              className="btn ghost"
-              title="добавить в комплект ещё один тип груза — размеры и массу заполните в новой карточке"
-              onClick={() => onChange({ ...req, items: [...req.items, emptyItemFor(allowedCategories)] })}
-            >
-              + позиция
-            </button>
-        {/* готовые грузы: габариты и правила заполнены по справочнику, массу уточняет пользователь */}
-        <label className="field">
-          <span className="field-label">Из справочника</span>
-          <select
-            value=""
-            onChange={(e) => {
-              const preset = ALL_PRESETS.find((p) => p.type_id === e.target.value);
-              if (preset) {
-                onChange({ ...req, items: [...req.items, itemFromPreset(preset)] });
-                // пояснение к добавленному грузу сразу под списком: что это, чем возить, ограничения
-                setLastPreset(preset);
-              }
-            }}
+        {/* шаг 2: груз — статус строкой, единая кнопка «+ Груз», позиции комплекта */}
+        <section className="form-step" data-step="cargo">
+          {/* пояснение к шагу — вне кнопки: кнопка в кнопке недопустима,
+              а клик по «?» не должен сворачивать шаг */}
+          <div className="step-head-row">
+          <button
+            type="button"
+            className="step-head"
+            aria-expanded={step2Open}
+            aria-controls="step-cargo-body"
+            onClick={() => setStep2Open((v) => !v)}
           >
-            <option value="— добавить из справочника —">— добавить из справочника —</option>
-            <optgroup label="Ящики">
-              {BOX_PRESETS.map((p) => (
-                <option key={p.type_id} value={p.type_id} title={p.desc}>
-                  {p.title}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Контейнеры (на платформу)">
-              {CONTAINER_PRESETS.map((p) => (
-                <option key={p.type_id} value={p.type_id} title={p.desc}>
-                  {p.title}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Открытый подвижной состав: лес и металл">
-              {OPEN_PS_PRESETS.map((p) => (
-                <option key={p.type_id} value={p.type_id} title={p.desc}>
-                  {p.title}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Открытый подвижной состав: рулоны и лом">
-              {COIL_SCRAP_PRESETS.map((p) => (
-                <option key={p.type_id} value={p.type_id} title={p.desc}>
-                  {p.title}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Техника и специальные грузы">
-              {TECH_PRESETS.map((p) => (
-                <option key={p.type_id} value={p.type_id} title={p.desc}>
-                  {p.title}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </label>
-        <p className="hint">
-          Габариты контейнеров — по ISO 668 / ГОСТ Р 52202-2004. Массу брутто контейнера уточните по паспорту: она
-          входит в допустимую нагрузку вагона (правила для контейнеров — глава 9 ТУ ЦМ-943).
-        </p>
-        {lastPreset && (
-          <p className="hint" role="status">
-            Добавлено «{lastPreset.title}»: {lastPreset.desc}
-          </p>
-        )}
-
-
-        {/* типовые комплекты: набор мест и вагон одним выбором */}
-        <label className="field">
-          <span className="field-label">
-            Типовой комплект{" "}
-            <Hint text="Готовый набор мест для типовой перевозки: выбор заполнит форму нужными местами и откроет подходящий вагон. Массу и количество проверьте по своей партии." />
+            <span className="step-num" aria-hidden="true">2</span>
+            <span className="step-head-text">
+              <span className="step-title">Груз</span>
+              {!step2Open && <span className="step-summary">{cargoSummary}</span>}
+            </span>
+            <span className="step-toggle" aria-hidden="true">{step2Open ? "▾" : "▸"}</span>
+          </button>
+          <span className="step-head-hint">
+            <Hint text="Форма груза выбирает правила погрузки и крепления (главы ТУ ЦМ-943): ящик — общие правила, контейнер — глава 9, лесоматериалы — глава 2, металлопродукция — глава 3. Укажите форму так, как груз едет в вагоне: от неё зависит расчёт размещения и подбор средств крепления." label="про форму груза" />
           </span>
-          <select
-            value=""
-            onChange={(e) => {
-              const template = SET_TEMPLATES.find((t) => t.id === e.target.value);
-              if (!template) return;
-              // комплект заменяет прежний список: шаблон — это весь груз формы
-              onChange({ ...req, wagon_id: template.wagon_id, items: itemsFromTemplate(template) });
-              setLastTemplate(template);
-            }}
-          >
-            <option value="">— выбрать комплект —</option>
-            {SET_TEMPLATES.map((t) => (
-              <option key={t.id} value={t.id} title={t.desc}>
-                {t.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        {lastTemplate && (
-          <p className="hint" role="status">
-            Заполнено «{lastTemplate.title}»: {lastTemplate.desc}
-          </p>
-        )}
-        {categoryEditable && (
-          <p className="hint">
-            Груз этого вагона наливной или насыпной — отдельных мест нет. Выберите категорию груза в карточке и укажите
-            массу: сервер считает допустимую нагрузку по объёму кузова (глава 6 ТУ ЦМ-943).
-          </p>
-        )}
-
           </div>
-          {/* форма груза выбирает правила погрузки и крепления — объясняем один раз на шаг,
-              а не в каждой карточке позиции */}
-          <p className="hint">
-            Форма груза выбирает правила погрузки и крепления (главы ТУ ЦМ-943): ящик — общие правила, контейнер —
-            глава 9, лесоматериалы — глава 2, металлопродукция — глава 3. Укажите форму так, как груз едет в вагоне: от
-            неё зависит расчёт размещения и подбор средств крепления.
-          </p>
+          <div id="step-cargo-body" className={step2Open ? "step-body" : "step-body collapsed"}>
+          {/* статус комплекта одной строкой + тонкая полоса загрузки вагона */}
+          <div className={`load-status${payloadOver ? " over" : ""}`} role="status">
+            <span className="load-status-text">
+              {(totalKg / 1000).toFixed(1)} / {wagon.payload_t} т · {req.items.length}{" "}
+              {plural(req.items.length, "тип", "типа", "типов")} · {totalPlaces}{" "}
+              {plural(totalPlaces, "место", "места", "мест")}
+            </span>
+            {overloadHint && (
+              <span className="warn-chip">
+                <span aria-hidden="true">⚠</span> перегруз
+                <Hint text={overloadHint} label="перегруз" />
+              </span>
+            )}
+            <div className="load-bar" aria-hidden="true">
+              <div className="load-bar-fill" style={{ width: `${payloadPct}%` }} />
+            </div>
+          </div>
+          {/* единая точка добавления: пустая позиция / справочник / типовой комплект */}
+          <AddCargoMenu
+            open={addOpen}
+            onOpenChange={setAddOpen}
+            onAddEmpty={() => onChange({ ...req, items: [...req.items, emptyItemFor(allowedCategories)] })}
+            onAddPreset={(preset) => onChange({ ...req, items: [...req.items, itemFromPreset(preset)] })}
+            onAddTemplate={(template) =>
+              onChange({ ...req, wagon_id: template.wagon_id, items: itemsFromTemplate(template) })
+            }
+          />
+          {req.items.length === 0 && (
+            <div className="empty-cargo">
+              {/* иконка-коробка: пустое состояние читается без текста */}
+              <svg className="empty-cargo-icon" width="40" height="40" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 8l-9-5-9 5v8l9 5 9-5V8z" />
+                <path d="M3.3 8.3L12 13l8.7-4.7M12 13v9" />
+              </svg>
+              <p className="empty-cargo-text">Добавьте первый груз — или выберите типовой комплект</p>
+              <button type="button" className="btn primary" onClick={() => setAddOpen(true)}>
+                + Груз
+              </button>
+            </div>
+          )}
         {req.items.some((it) => it.kind === "long") && (
           <div className="coupling-block">
             <h2>
@@ -519,12 +477,26 @@ export const RequestForm = memo(function RequestForm({
             }
           />
         ))}
-
+          </div>
         </section>
 
-        {/* условия перевозки относятся к характеру рейса — читаются до описания груза */}
-        <section className="form-step">
-          <h3 className="step-subtitle">Условия перевозки</h3>
+        {/* шаг 3: параметры — условия перевозки и редкие настройки, свёрнуты по умолчанию */}
+        <section className="form-step" data-step="params">
+          <button
+            type="button"
+            className="step-head"
+            aria-expanded={step3Open}
+            aria-controls="step-params-body"
+            onClick={() => setStep3Open((v) => !v)}
+          >
+            <span className="step-num" aria-hidden="true">3</span>
+            <span className="step-head-text">
+              <span className="step-title">Параметры</span>
+              {!step3Open && <span className="step-summary">условия и расчёт</span>}
+            </span>
+            <span className="step-toggle" aria-hidden="true">{step3Open ? "▾" : "▸"}</span>
+          </button>
+          <div id="step-params-body" className={step3Open ? "step-body" : "step-body collapsed"}>
         <label className="field" htmlFor="multi-mode">
           <input id="multi-mode" type="checkbox" checked={multiMode} onChange={(e) => onMultiMode(e.target.checked)} />
           <span className="field-label">
@@ -554,11 +526,6 @@ export const RequestForm = memo(function RequestForm({
             ))}
           </select>
         </label>
-        </section>
-
-        {/* редко нужные настройки свёрнуты: год постройки, цель, время на расчёт, повторяемость */}
-        <details className="form-more">
-          <summary>Дополнительно</summary>
         {/* год постройки включает проверку срока службы: без него сервер не выдумывает
             возраст и предупреждений о сроке не бывает вовсе */}
         <label className="field">
@@ -623,8 +590,8 @@ export const RequestForm = memo(function RequestForm({
             }}
           />
         </label>
-
-        </details>
+          </div>
+        </section>
 
         {formError && (
           <p id="form-error" className="error" role="alert">
@@ -632,9 +599,10 @@ export const RequestForm = memo(function RequestForm({
           </p>
         )}
         {couplingHint && (
-          <p className="warn" role="status">
-            ⚠ {couplingHint}
-          </p>
+          <span className="warn-chip" role="status">
+            <span aria-hidden="true">⚠</span> сцеп не поможет
+            <Hint text={couplingHint} label="почему сцеп не поможет" />
+          </span>
         )}
         {/* предотвращение ошибок: груз, который не вместится ни в один вагон парка */}
         {fleetErrors.map((w) => (
@@ -650,38 +618,36 @@ export const RequestForm = memo(function RequestForm({
         {!formError &&
           itemErrors.length === 0 &&
           warnings.map((w, idx) => (
-            <p key={w} id={`warn-${idx}`} className="warn" role="status">
-              ⚠ {w}
-            </p>
+            <span key={w} id={`warn-${idx}`} className="warn-chip" role="status">
+              <span aria-hidden="true">⚠</span>
+              <span className="warn-chip-text">{w}</span>
+              <Hint text={w} label="подробнее о предупреждении" />
+            </span>
           ))}
-        <div className="form-actions sticky">
+        <div className="form-footer">
           {running ? (
             <>
-              <button type="button" className="btn primary" disabled>
-                Считаем… {elapsedS} с
-              </button>
-              <button ref={cancelRef} type="button" className="btn danger" onClick={onCancel}>
-                Отменить
-              </button>
-              {/* долгий расчёт не должен выглядеть зависшим: состояние и выход видны */}
-              <p className="hint" role="status">
-                Идёт расчёт. Если он затянулся — нажмите «Отменить»: прерванный расчёт не оставляет
-                полуготового плана на экране.
-              </p>
+              {/* тонкая полоса прогресса: расчёт идёт, панель не выглядит зависшей */}
+              <div className="run-progress" aria-hidden="true">
+                <div className="run-progress-bar" />
+              </div>
+              <div className="form-footer-row">
+                <span className="run-elapsed" role="status">Считаем… {elapsedS} с</span>
+                <button ref={cancelRef} type="button" className="btn ghost" onClick={onCancel}>
+                  Отменить
+                </button>
+              </div>
             </>
-          ) : multiMode ? (
-            <button ref={submitRef} type="button" className="btn primary" disabled={errors.length > 0} onClick={onSubmitMulti}>
-              Рассчитать (мин. вагонов)
-            </button>
           ) : (
             <button
               ref={submitRef}
-              type="submit"
-              className="btn primary"
+              type={multiMode ? "button" : "submit"}
+              className="btn primary btn-xl"
               disabled={errors.length > 0}
+              onClick={multiMode ? onSubmitMulti : undefined}
               title={errors.length > 0 ? "Исправьте ошибки в форме" : "Ctrl+Enter"}
             >
-              Рассчитать
+              {multiMode ? "Рассчитать (мин. вагонов)" : "Рассчитать"}
             </button>
           )}
         </div>

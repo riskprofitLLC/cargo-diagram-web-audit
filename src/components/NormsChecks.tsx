@@ -48,7 +48,7 @@ export const NormsChecks = memo(function NormsChecks({ plan, wagonType, openKind
                 <span className="muted" title={String(c.detail ?? c.reason ?? c.not_applicable ?? c.formula ?? "")}>
                   {" "}— {detailText}
                   {/* норма вне области применимости: называем область правила И свой вид вагона */}
-                  {wagonType && /^вне области применимости/.test(detailText)
+                  {wagonType && /вне области применимости/.test(detailText)
                     ? `; этот вагон — ${wagonKindLabel(wagonType, openKind)}`
                     : ""}
                 </span>

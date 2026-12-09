@@ -145,10 +145,16 @@ onSubmitMulti };
 }
 
 describe("RequestForm — типовые комплекты", () => {
+  // типовые комплекты живут в меню «+ Груз» → «Типовой комплект»
+  async function openTemplates() {
+    await userEvent.click(screen.getByRole("button", { name: "Добавить груз" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Типовой комплект/ }));
+  }
+
   it("выбор комплекта заполняет форму его местами и вагоном", async () => {
     const { onChange } = setup();
-    const select = field("Типовой комплект") as HTMLSelectElement;
-    await userEvent.selectOptions(select, "coils-gondola");
+    await openTemplates();
+    await userEvent.click(screen.getByRole("button", { name: /Рулоны стали — полувагон/ }));
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
         wagon_id: "12-132",
@@ -159,27 +165,30 @@ quantity:
     );
   });
 
-  it("под списками объяснено, что заполнено выбранным комплектом", async () => {
-    setup();
-    const select = field("Типовой комплект") as HTMLSelectElement;
-    await userEvent.selectOptions(select, "boxes-covered");
-    const hint = await screen.findByText(/Заполнено «Ящики на паллетах — крытый вагон»:/);
-    expect(hint.textContent).toMatch(/При выборе форма заполнится обоими типами мест/);
+  it("после выбора комплекта строка статуса показывает заполненный комплект", async () => {
+    // обратная связь о заполнении — строка статуса над списком позиций:
+    // число типов, мест и масса комплекта видны сразу после выбора
+    const { box, rerenderWith } = mount();
+    await openTemplates();
+    await userEvent.click(screen.getByRole("button", { name: /Ящики на паллетах — крытый вагон/ }));
+    rerenderWith(box.current);
+    // boxes-covered: 2 типа, 20 + 40 = 60 мест, 20×80 + 40×20 = 2400 кг = 2.4 т
+    expect(await screen.findByText(/2 типа · 60 мест/)).toBeInTheDocument();
   });
 
-  it("возврат списка к заполнителю форму не трогает", async () => {
+  it("закрытие меню без выбора форму не трогает", async () => {
     const { onChange } = setup();
-    const select = field("Типовой комплект") as HTMLSelectElement;
-    await userEvent.selectOptions(select, "");
+    await userEvent.click(screen.getByRole("button", { name: "Добавить груз" }));
+    await userEvent.keyboard("{Escape}");
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("список комплектов описан словами, без кодов", () => {
+  it("список комплектов описан словами, без кодов", async () => {
     setup();
-    const select = field("Типовой комплект") as HTMLSelectElement;
-    const labels = [...select.options].slice(1).map((o) => o.textContent ?? "");
-    expect(labels.length).toBeGreaterThanOrEqual(3);
-    for (const l of labels) expect(l).toMatch(/[А-Яа-я]/);
+    await openTemplates();
+    const items = document.querySelectorAll(".add-cargo-preset");
+    expect(items.length).toBeGreaterThanOrEqual(3);
+    for (const b of items) expect(b.textContent ?? "").toMatch(/[А-Яа-я]/);
   });
 });
 
@@ -271,36 +280,37 @@ CalcRequest)(current)
 });
 
 describe("RequestForm — грузы, пресеты, сцеп, контейнер, мультирежим", () => {
+  // справочник живёт в меню «+ Груз» → «Из справочника»: поиск + чипы категорий
+  async function openCatalog() {
+    await userEvent.click(screen.getByRole("button", { name: "Добавить груз" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Из справочника/ }));
+  }
+
   it("готовый груз из справочника добавляется в комплект", async () => {
-    const { onChange } = setup({ items:
-[] });
-    const preset = field("Из справочника") as
-HTMLSelectElement;
-    await userEvent.selectOptions(preset, preset.options[2].value);
+    const { onChange } = setup({ items: [] });
+    await openCatalog();
+    await userEvent.click(screen.getByRole("option", { name: /Ящик 600×400×400/ }));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
-      items:
-[expect.objectContaining({ type_id:
-preset.options[2].value })],
+      items: [expect.objectContaining({ type_id: "box-600x400x400" })],
     }));
   });
 
   it("добавленный пресет сопровождается описанием словами", async () => {
-    const { onChange } = setup({ items: [] });
-    const preset = field("Из справочника") as HTMLSelectElement;
-    await userEvent.selectOptions(preset, "box-600x400x400");
-    expect(onChange).toHaveBeenCalled();
-    // под списком — что это за груз, чем возить и какие ограничения
-    const hint = await screen.findByText((c) => c.includes("Добавлено «Ящик 600×400×400»"));
-    expect(hint.textContent).toMatch(/крытом вагоне или полувагоне/);
+    setup({ items: [] });
+    await openCatalog();
+    // описание пресета — словами, без кодов: что это и куда везти
+    const preset = screen.getByRole("option", { name: /Ящик 600×400×400/ });
+    expect(preset.getAttribute("title")).toMatch(/крытом вагоне или полувагоне/);
   });
 
-  it("варианты справочника несут описание во всплывающей подсказке", () => {
-    render(<RequestForm req={req()} wagon={WAGON} serverWagons={null} running={false} elapsedS={0} onChange={vi.fn()} onSubmit={vi.fn()} onCancel={vi.fn()} multiMode={false} onMultiMode={vi.fn()} onSubmitMulti={vi.fn()} />);
-    const preset = field("Из справочника") as HTMLSelectElement;
-    const option = [...preset.options].find((o) => o.value === "cont-20ft-iso");
-    expect(option?.title).toMatch(/платформе/);
-    expect(option?.textContent).toBe("Контейнер 20 футов");
+  it("варианты справочника несут описание во всплывающей подсказке", async () => {
+    setup();
+    await openCatalog();
+    const option = screen.getByRole("option", { name: /Контейнер 20 футов/ });
+    expect(option.getAttribute("title")).toMatch(/платформе/);
+    expect(option.textContent).toContain("Контейнер 20 футов");
   });
+
 
   it("копирование карточки дублирует размеры и массу, имя отличается", async () => {
     const { box } = mount();
@@ -319,16 +329,16 @@ preset.options[2].value })],
     expect(new Set(names).size).toBe(names.length);
   });
 
-  it("«+ позиция» подписан, что произойдёт при нажатии", () => {
+  it("«+ Груз» подписан, что произойдёт при нажатии", () => {
     setup({ items: [] });
-    const addBtn = screen.getByRole("button", { name: /\+ позиция/ });
+    const addBtn = screen.getByRole("button", { name: "Добавить груз" });
     expect(addBtn.getAttribute("title")).toContain("добавить в комплект ещё один тип груза");
   });
 
-  it("показан остаток грузоподъёмности выбранного вагона", async () => {
-    // комплект 200 кг из 68 т — остаток назван словами
+  it("показан вес комплекта и грузоподъёмность вагона", async () => {
+    // комплект 200 кг из 68 т — строка статуса над списком позиций
     setup();
-    expect(await screen.findByText(/Вес комплекта 0\.2 т из 68 т грузоподъёмности — осталось 67\.8 т/)).toBeInTheDocument();
+    expect(await screen.findByText(/0\.2 \/ 68 т/)).toBeInTheDocument();
   });
 
   it("нечисловая масса не ломает подсчёт веса комплекта", async () => {
@@ -348,23 +358,20 @@ preset.options[2].value })],
     const warn = await screen.findByText(/Перегруз 32\.0 т/);
     expect(warn.textContent).toMatch(/уменьшите массу или число мест/);
     expect(warn.textContent).toMatch(/сервер откажет в расчёте/);
-    // предупреждение выделено классом warn, а не тихим hint
-    expect(warn.className).toContain("warn");
+    // предупреждение выделено чипом warn, а не тихим hint
+    expect(warn.closest(".warn-chip")).not.toBeNull();
   });
 
-  it("«+ позиция» добавляет пустую карточку", async () => {
-    const { onChange } = setup({ items:
-[] });
-    await userEvent.click(screen.getByRole("button", { name:
-/\+ позиция/ }));
+  it("«+ Груз» → «Пустая позиция» добавляет пустую карточку", async () => {
+    const { onChange } = setup({ items: [] });
+    await userEvent.click(screen.getByRole("button", { name: "Добавить груз" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Пустая позиция/ }));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
-      items:
-[expect.objectContaining({ type_id:
-"" })],
+      items: [expect.objectContaining({ type_id: "" })],
     }));
   });
 
-  it("«+ позиция» на цистерне сразу ставит принимаемую категорию (приёмка блока ввода)", async () => {
+  it("«+ Груз» на цистерне сразу ставит принимаемую категорию (приёмка блока ввода)", async () => {
     // приёмка: новая карточка на цистерне получала тарно-штучный груз — матрица
     // «груз → вагон» его отвергает, и пользователь видел блокирующую ошибку,
     // не введя ни одного поля. Категория по умолчанию берётся из списка модели
@@ -378,16 +385,18 @@ preset.options[2].value })],
         allowedCategories={["liquid"]}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: /\+ позиция/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Добавить груз" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Пустая позиция/ }));
     const call = onChange.mock.calls.at(-1)?.[0] as CalcRequest | undefined;
     const added = call?.items?.at(-1);
     expect(added?.category, "категория новой карточки").toBe("liquid");
   });
 
-  it("«+ позиция» без сужения списка оставляет категорию по умолчанию", async () => {
+  it("«+ Груз» без сужения списка оставляет категорию по умолчанию", async () => {
     // крытый вагон принимает тарно-штучный груз — значение по умолчанию верно
     const { onChange } = setup({ items: [] });
-    await userEvent.click(screen.getByRole("button", { name: /\+ позиция/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Добавить груз" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Пустая позиция/ }));
     const call = onChange.mock.calls.at(-1)?.[0] as CalcRequest | undefined;
     expect(call?.items?.at(-1)?.category).toBe("tarno-shtuchny");
   });
@@ -593,7 +602,8 @@ null, kind:
         multiMode={false} onMultiMode={vi.fn()} onSubmitMulti={vi.fn()}
       />,
     );
-    expect(screen.getByText(/не указана нагрузка сверху/)).toBeInTheDocument();
+    // текст встречается и в ошибке у поля, и в сводке в футере — обе показываем
+    expect(screen.getAllByText(/не указана нагрузка сверху/).length).toBeGreaterThan(0);
   });
 
   it("отправка формы без ошибок вызывает onSubmit", async () => {

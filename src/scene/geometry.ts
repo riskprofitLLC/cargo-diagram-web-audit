@@ -13,6 +13,44 @@ export const MM = 1000;
 /** Сторона двери: +1 — дверь на борту z=+W/2 в 3D и на нижнем краю y=W в 2D-плане. */
 export const DOOR_SIDE = 1 as const;
 
+/** Вид вагона для 3D-модели: по type/open_kind и флагам; неизвестное — generic. */
+export type WagonKind =
+  | "covered" // крытый
+  | "reefer" // рефрижератор / термос (крытый с машинным отделением)
+  | "gondola" // полувагон
+  | "dumpcar" // думпкар
+  | "platform" // платформа
+  | "fitting-platform" // фитинговая платформа (упоры под контейнеры)
+  | "double-deck-platform" // двухъярусная платформа (автомобилевоз)
+  | "tank" // цистерна
+  | "hopper" // хоппер (цементовоз/зерновоз)
+  | "hopper-dispenser" // хоппер-дозатор
+  | "generic"; // неизвестный тип — прежний общий кузов
+
+// фитинговые и двухъярусные платформы отдельным типом в данных не помечены —
+// опознаём по номеру модели (каталог) и слову в названии
+const FITTING_PLATFORM_IDS = new Set(["13-4085", "13-9009", "13-4095", "13-9004", "13-9004-01", "13-Н455", "13-1294", "23-469-07", "13-6903"]);
+const DOUBLE_DECK_PLATFORM_IDS = new Set(["13-479", "13-479-02", "13-9752", "13-479-01"]);
+const HOPPER_DISPENSER_IDS = new Set(["55-76", "55-76М", "ВПМ-770", "ЦНИИ-ДВ3", "ЦНИИ-ДВЗМ", "20-902"]);
+
+/** Вид вагона для выбора 3D-модели. */
+export function wagonKind(w: WagonInfo): WagonKind {
+  const name = w.name ?? "";
+  if (w.type === "tank" || w.tank) return "tank";
+  if (w.type === "hopper" || w.hopper) {
+    return /дозатор/i.test(name) || HOPPER_DISPENSER_IDS.has(w.wagon_id) ? "hopper-dispenser" : "hopper";
+  }
+  if (w.type === "open") {
+    if (w.open_kind === "gondola") return "gondola";
+    if (w.open_kind === "dumpcar") return "dumpcar";
+    if (/фитинг/i.test(name) || FITTING_PLATFORM_IDS.has(w.wagon_id)) return "fitting-platform";
+    if (/двухъярус/i.test(name) || DOUBLE_DECK_PLATFORM_IDS.has(w.wagon_id)) return "double-deck-platform";
+    return "platform";
+  }
+  if (w.type === "covered") return w.reefer || w.insulated ? "reefer" : "covered";
+  return "generic";
+}
+
 export interface WagonGeom {
   L: number; // длина пола, мм
   W: number; // ширина пола, мм
@@ -27,6 +65,7 @@ export interface WagonGeom {
   boardH: number; // высота борта платформы, мм (0 у крытого и у полувагона)
   wallH: number; // высота стенок полувагона, мм (0 у крытого и у платформы)
   openKind?: "platform" | "gondola" | "dumpcar";
+  kind: WagonKind; // вид вагона для выбора 3D-модели
 }
 
 /** cargoTopMm — верх самого высокого груза, мм (для fallback высоты открытого ПС).
@@ -43,9 +82,14 @@ export function wagonGeom(
 ): WagonGeom {
   const boardH = w.board_height_mm ??  0;
   const wallH = w.wall_height_mm ??  0;
+  const kind = wagonKind(w);
   const wagons = Math.max(1, Math.min(4, Math.floor(couplingWagons)));
   // зазор неотрицателен по контракту (ge=0); мусор не тянет длину вниз
   const gap = Math.max(0, Math.floor(interWagonGapMm) ||  0);
+  // у цистерны и хоппера inner.height часто не опубликован: берём высоту крыши,
+  // иначе высоту над УГР минус ходовая часть, иначе типовые 3 м
+  const bulkFallback = w.height_roof_mm ?? (w.height_max_mm ? Math.max(1500, w.height_max_mm - 1300) : 3000);
+  const isBulk = kind === "tank" || kind === "hopper" || kind === "hopper-dispenser";
   return {
     L: w.inner.length * wagons + gap * (wagons -  1),
     couplingWagons: wagons,
@@ -53,8 +97,8 @@ export function wagonGeom(
     gapMm: gap,
     W: w.inner.width,
     // у платформы высоты кузова нет — fallback по верху груза/борту;
-    // у полуваона предел — стенки (inner.height)
-    H: w.inner.height ?? Math.max(cargoTopMm, boardH),
+    // у полувагона предел — стенки (inner.height); у цистерны/хоппера — высота крыши
+    H: w.inner.height ?? (isBulk ? bulkFallback : Math.max(cargoTopMm, boardH)),
     doorW: w.door?.width ?? 0,
     doorH: w.door?.height ?? 0,
     // база тележек не может быть больше длины кузова: у части хопперов v100
@@ -66,12 +110,22 @@ export function wagonGeom(
     boardH,
     wallH,
     openKind: w.open_kind,
+    kind,
   };
 }
 
 /** Описание ограждений для шапки 3D простыми словами: у цистерны и хоппера
  *  дверного проёма нет, у полувагона вместо борта — стенки. */
 export function sceneHint(g: WagonGeom): string {
+  switch (g.kind) {
+    case "reefer": return "рефрижератор/термос: крытый кузов с машинным отделением";
+    case "fitting-platform": return "фитинговая платформа: рама с фитинговыми упорами, без бортов";
+    case "double-deck-platform": return "двухъярусная платформа: два яруса стоек и балок";
+    case "tank": return "цистерна: котёл на раме, дверного проёма нет";
+    case "hopper": return "хоппер: кузов с воронками снизу, дверного проёма нет";
+    case "hopper-dispenser": return "хоппер-дозатор: кузов с воронками и дозатором снизу";
+    default: break;
+  }
   if (g.openKind === "gondola") return `полувагон, стенки ${g.wallH} мм — груз лежит между ними`;
   if (g.openKind === "dumpcar") return "думпкар: кузов с откидными бортами";
   if (g.open) return `открытая платформа, борт ${g.boardH} мм — крыши нет`;
@@ -82,6 +136,15 @@ export function sceneHint(g: WagonGeom): string {
  *  что в sceneHint; размеры пола подписаны, что есть длина, а что ширина. */
 export function planHint(g: WagonGeom): string {
   const floor = `пол ${g.L}×${g.W} мм (длина × ширина)`;
+  switch (g.kind) {
+    case "reefer": return `${floor} · рефрижератор/термос · машинное отделение в торце`;
+    case "fitting-platform": return `${floor} · фитинговые упоры · бортов нет`;
+    case "double-deck-platform": return `${floor} · два яруса стоек и балок · бортов нет`;
+    case "tank": return `${floor} · котёл цистерны · дверного проёма нет`;
+    case "hopper": return `${floor} · воронки снизу · дверного проёма нет`;
+    case "hopper-dispenser": return `${floor} · воронки и дозатор снизу · дверного проёма нет`;
+    default: break;
+  }
   if (g.openKind === "gondola") return `${floor} · стенки ${g.wallH} мм · дверного проёма нет`;
   if (g.openKind === "dumpcar") return `${floor} · откидные борта · дверного проёма нет`;
   if (g.open) return `${floor} · борт ${g.boardH} мм · дверного проёма нет`;
@@ -100,7 +163,11 @@ export function sceneViewHint(g: WagonGeom): string {
   // ограждения называет шапка вида (sceneHint) — тут не дублируем их словами
   const shown = g.open
     ? "Крыши нет — груз виден сверху, стены и борта показаны полупрозрачными"
-    : "Стены и крыша показаны полупрозрачными — груз внутри виден";
+    : g.kind === "tank"
+      ? "Котёл показан полупрозрачным — груз внутри виден"
+      : g.kind === "hopper" || g.kind === "hopper-dispenser"
+        ? "Кузов показан полупрозрачным — груз внутри виден"
+        : "Стены и крыша показаны полупрозрачными — груз внутри виден";
   return `${shown}. Поверните вид мышью, чтобы посмотреть на вагон с других сторон.`;
 }
 

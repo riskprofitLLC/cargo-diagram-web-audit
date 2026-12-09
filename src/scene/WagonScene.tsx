@@ -4,13 +4,11 @@
 // Единицы: 1 ед. = 1 м, вход — мм. Без drei <Text> (шрифт с CDN ломал офлайн).
 import { Component, memo, useMemo, type ReactNode } from "react";
 import { Canvas } from "@react-three/fiber";
-import { OrbitControls, Edges, Grid } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
 import type { Plan, PlacedItem, WagonInfo } from "../api/types";
 import {
   MM,
-  DOOR_SIDE,
   wagonGeom,
-  bogieCentersMm,
   itemBoxScene,
   boxEdgePositions,
   cargoEdgesPositions,
@@ -23,6 +21,7 @@ import {
   type WagonGeom,
 } from "./geometry";
 import { useThemeColors } from "../hooks/useThemeColors";
+import { WagonBody } from "./wagonModels";
 
 interface Props {
   wagon: WagonInfo;
@@ -36,99 +35,6 @@ class SceneErrorBoundary extends Component<{ children: ReactNode; fallback: Reac
   state = { hasError: false };
   static getDerivedStateFromError() { return { hasError: true }; }
   render() { return this.state.hasError ? this.props.fallback : this.props.children; }
-}
-
-function WagonBody({ g }: { g: WagonGeom }) {
-  const L = g.L / MM, W = g.W / MM;
-  // сцеп (длинномер, ЦМ-943 гл. 10): границы между вагонами пунктиром
-  // граница — конец кузова плюс накопленные зазоры: деление общей длины на число
-  // вагонов при зазоре сдвигало границы относительно вагонов
-  const couplingLines = g.couplingWagons > 1
-    ? Array.from({ length: g.couplingWagons - 1 }, (_, i) => ((i + 1) * g.wagonL + i * g.gapMm) / MM)
-    : [];
-  // открытый ПС: платформа — борта boardH, полувагон — стенки wallH; крыши и двери нет
-  const H = (g.open ? (g.wallH || g.boardH) : g.H) / MM;
-  const dw = g.doorW / MM, dh = g.doorH / MM;
-  const c = useThemeColors();
-  const doorZ = (DOOR_SIDE * W) / 2;
-  // тележки каждого вагона связки: у сцепа их 2n, а не только у торцов
-  const bogies = bogieCentersMm(g);
-  return (
-    <group>
-      {/* пол */}
-      <mesh position={[0, -0.03, 0]}>
-        <boxGeometry args={[L, 0.06, W]} />
-        <meshStandardMaterial color={c.floor} />
-        <Edges threshold={15} color={c.border} />
-      </mesh>
-      {/* координатная сетка на полу (шаг 1 м) */}
-      <Grid
-        position={[0, 0.005, 0]}
-        args={[L, W]}
-        cellSize={1}
-        cellColor={c.grid}
-        sectionSize={5}
-        sectionColor={c.gridMajor}
-        fadeDistance={L * 2.2}
-        infiniteGrid={false}
-      />
-      {/* стенки: у крытого и полувагона — на всю высоту, у платформы — только борта boardH */}
-      {[
-        { pos: [-L / 2, H / 2, 0], size: [0.06, H, W] },
-        { pos: [L / 2, H / 2, 0], size: [0.06, H, W] },
-        { pos: [0, H / 2, -W / 2], size: [L, H, 0.06] },
-        { pos: [0, H / 2, W / 2], size: [L, H, 0.06] },
-      ].map((w, i) => (
-        <mesh key={i} position={w.pos as [number, number, number]}>
-          <boxGeometry args={w.size as [number, number, number]} />
-          <meshStandardMaterial color={c.wall} transparent opacity={g.open ? 0.55 : 0.28} />
-          <Edges threshold={15} color={c.border} />
-        </mesh>
-      ))}
-      {/* границы вагонов сцепа */}
-      {couplingLines.map((x) => (
-        <mesh key={x} position={[x - L / 2, (g.open ? (g.wallH || g.boardH) : g.H) / MM / 2, 0]}>
-          <boxGeometry args={[0.02, (g.open ? (g.wallH || g.boardH) : g.H) / MM, W]} />
-          <meshBasicMaterial color={c.border} transparent opacity={0.4} />
-        </mesh>
-      ))}
-      {/* крыша — только у крытого вагона */}
-      {!g.open && (
-        <mesh position={[0, H + 0.03, 0]}>
-          <boxGeometry args={[L, 0.06, W]} />
-          <meshStandardMaterial color={c.wall} transparent opacity={0.2} />
-        </mesh>
-      )}
-      {/* контур кузова — Edges на самом меше, без дубля */}
-      {!g.open && (
-        <mesh position={[0, H / 2, 0]}>
-          <boxGeometry args={[L, H, W]} />
-          <meshBasicMaterial visible={false} />
-          <Edges threshold={15} color={c.border} />
-        </mesh>
-      )}
-      {/* дверной проём посередине борта (x=0) на стороне двери; у открытого ПС,
-          цистерны и хоппера проёма нет — меш не нужен */}
-      {!g.open && g.doorW > 0 && (
-        <mesh position={[0, dh / 2, doorZ + 0.04]}>
-          <planeGeometry args={[dw, dh]} />
-          <meshBasicMaterial color={c.door} transparent opacity={0.35} side={2} />
-          <Edges threshold={15} color={c.door} />
-        </mesh>
-      )}
-      {/* тележки: центр = точка базы, симметрично (как в 2D) */}
-      {bogies.map((cx) => {
-        const x = (cx - g.L / 2) / MM;
-        return (
-          <mesh key={cx} position={[x, -0.45, 0]}>
-            <boxGeometry args={[1.8, 0.35, 2.2]} />
-            <meshStandardMaterial color={c.bogie} />
-            <Edges threshold={15} color={c.border} />
-          </mesh>
-        );
-      })}
-    </group>
-  );
 }
 
 interface ItemProps {

@@ -14,11 +14,12 @@ function phoneBlock(): string {
   return css.slice(start, css.indexOf("\n}", start));
 }
 
-/** Правило .hint-pop внутри телефонного блока. */
+/** Правило .hint-pop внутри телефонного блока (именно самостоятельное, не .step-head-hint .hint-pop). */
 function phoneHintPopRule(): string {
-  const m = phoneBlock().match(/\.hint-pop \{[^}]*\}/);
-  expect(m, "в телефонном блоке должно быть правило .hint-pop").not.toBeNull();
-  return m![0];
+  const all = phoneBlock().match(/(^|\n)\s*\.hint-pop \{[^}]*\}/g) ?? [];
+  const rule = all.map((s) => s.trim()).find((s) => s.startsWith(".hint-pop"));
+  expect(rule, "в телефонном блоке должно быть самостоятельное правило .hint-pop").toBeTruthy();
+  return rule!;
 }
 
 describe("theme.css — подсказки на телефоне", () => {
@@ -49,14 +50,12 @@ describe("theme.css — подсказки на телефоне", () => {
   });
 
   it("открытие по клику и фокусу показывает пояснение", () => {
+    // hover/focus открывают поповер из JS (HintPopover, задержка ~300 мс),
+    // поэтому в CSS остаётся одно правило на класс .open — его и проверяем
     const block = phoneBlock();
-    for (const sel of [".hint-wrap.open .hint-pop", ".hint-wrap:hover .hint-pop", ".hint-wrap:focus-within .hint-pop"]) {
-      // экранируем все точки и двоеточия селектора; в правиле он может быть
-      // не последним в списке через запятую — до открывающей скобки любые символы
-      const escaped = sel.replace(/[.:]/g, (c) => `\\${c}`);
-      const re = new RegExp(escaped + "[^{]*\\{[^}]*display:\\s*block");
-      expect(re.test(block), `${sel} должен показывать пояснение`).toBe(true);
-    }
+    const escaped = ".hint-wrap.open .hint-pop".replace(/[.:]/g, (c) => `\\${c}`);
+    const re = new RegExp(escaped + "[^{]*\\{[^}]*display:\\s*block");
+    expect(re.test(block), ".hint-wrap.open .hint-pop должен показывать пояснение").toBe(true);
   });
 
   it("на широком экране поповер остаётся всплывающим", () => {

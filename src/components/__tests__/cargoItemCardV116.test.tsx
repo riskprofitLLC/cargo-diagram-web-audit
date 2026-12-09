@@ -41,7 +41,7 @@ describe("v116: wheeled-поля формы груза", () => {
     // контракт сервера: kind liquid/bulk не принимается (форма — box), габариты
     // и масса обязаны остаться больше нуля — иначе заявка уходит в 422
     const { onPatch, user } = setup({ kind: "box", category: "tarno-shtuchny" });
-    await user.selectOptions(screen.getByLabelText(/категория груза/), "bulk");
+    await user.selectOptions(screen.getByRole("combobox", { name: /категория груза/ }), "bulk");
     expect(onPatch).toHaveBeenCalledWith(expect.objectContaining({
       category: "bulk", kind: "box",
       stackable: false, max_load_on_top: 0 }));
@@ -54,7 +54,7 @@ describe("v116: wheeled-поля формы груза", () => {
 describe("v116: прочие ветки формы", () => {
   it("обычная категория уходит через onChange", async () => {
     const { onChange, user } = setup({ kind: "box", category: "tarno-shtuchny" });
-    await user.selectOptions(screen.getByLabelText(/категория груза/), "metal");
+    await user.selectOptions(screen.getByRole("combobox", { name: /категория груза/ }), "metal");
     expect(onChange).toHaveBeenCalledWith("category", "metal");
   });
 
@@ -92,7 +92,7 @@ describe("v116: очистка полей в undefined", () => {
 describe("v116: оставшиеся ветки", () => {
   it("категория liquid — патч с формой box (контракт сервера)", async () => {
     const { onPatch, user } = setup({ kind: "box", category: "tarno-shtuchny" });
-    await user.selectOptions(screen.getByLabelText(/категория груза/), "liquid");
+    await user.selectOptions(screen.getByRole("combobox", { name: /категория груза/ }), "liquid");
     expect(onPatch).toHaveBeenCalledWith(expect.objectContaining({ category: "liquid", kind: "box" }));
   });
 

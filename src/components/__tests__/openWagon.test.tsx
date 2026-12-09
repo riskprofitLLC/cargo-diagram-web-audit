@@ -1,20 +1,16 @@
 // Рендер открытого ПС (платформы) в 2D-плане и форме запроса: дверной проём не рисуется,
 // характеристики вагона не ломаются без door/inner.height (v2). SSR-рендер — без новых зависимостей.
-import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import "@testing-library/jest-dom";
 import { Plan2D } from "../Plan2D";
 import { RequestForm } from "../RequestForm";
 import { WAGONS } from "../../api/client";
 import { wagonGeom } from "../../scene/geometry";
 import { CONTAINER_PRESETS, itemFromPreset } from "../../api/cargo";
 import type { CalcRequest, Plan } from "../../api/types";
-
-beforeAll(() => {
-  // useThemeColors читает CSS-токены через getComputedStyle — в node-окружении его нет
-  vi.stubGlobal("document", { documentElement: {} });
-  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => "" }));
-});
-afterAll(() => { vi.unstubAllGlobals(); });
 
 const OPEN = WAGONS["13-401"];
 const COVERED = WAGONS["11-217"];
@@ -79,11 +75,21 @@ describe("форма запроса: платформа выбирается и 
 
 
 describe("форма: пресеты контейнеров", () => {
-  it("в select есть группа контейнеров с типоразмерами ISO и РФ", () => {
-    const html = renderForm("13-401");
-    expect(html).toContain("Контейнеры (на платформу)");
+  it("в справочнике есть контейнеры с типоразмерами ISO и РФ", async () => {
+    // пресеты контейнеров живут в меню «+ Груз» → «Из справочника»
+    const user = userEvent.setup();
+    render(
+      <RequestForm req={{ ...REQ, wagon_id: "13-401" }} wagon={OPEN} serverWagons={null}
+        running={false} elapsedS={0} onChange={() => {}} onSubmit={() => {}} onCancel={() => {}}
+        multiMode={false} onMultiMode={() => {}} onSubmitMulti={() => {}} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Добавить груз" }));
+    await user.click(screen.getByRole("menuitem", { name: /Из справочника/ }));
+    // категория-чип «Контейнеры» и сами типоразмеры в списке
+    expect(document.querySelector(".add-cargo-chips")?.textContent).toContain("Контейнеры");
+    const list = document.querySelector(".add-cargo-list");
     for (const p of CONTAINER_PRESETS) {
-      expect(html).toContain(p.title);
+      expect(list?.textContent).toContain(p.title);
     }
   });
 

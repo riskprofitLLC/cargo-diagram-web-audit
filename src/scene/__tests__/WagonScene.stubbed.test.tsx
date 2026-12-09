@@ -90,8 +90,9 @@ describe("WagonScene: кузов крытого вагона", () => {
     // четыре стенки по габаритам кузова
     expect(html).toContain('args="0.06,2.737,2.764"');
     expect(html).toContain('args="13.844,2.737,0.06"');
-    // крыша — только у крытого: H + 0.03 = 2.767
-    expect(html).toContain('position="0,2.767,0"');
+    // крыша — дуговая (полуцилиндр) на уровне верха стен
+    expect(html).toContain('args="1.382,1.382,13.844,24,1,true,0,3.141592653589793"');
+    expect(html).toContain('position="0,2.737,0"');
     // контур кузова (невидимый меш с Edges)
     expect(html).toContain('position="0,1.3685,0"');
     // дверной проём: ширина 3.794 × высота 2.343 на борту z=+W/2 (+0.04)
@@ -102,8 +103,10 @@ describe("WagonScene: кузов крытого вагона", () => {
   it("тележки симметричны относительно середины вагона (база 10 м)", () => {
     const { container } = render(<WagonScene wagon={COVERED} plan={null} />);
     const html = container.innerHTML;
-    expect(html).toContain('position="-5,-0.45,0"');
-    expect(html).toContain('position="5,-0.45,0"');
+    expect(html).toContain('position="-5,0,0"');
+    expect(html).toContain('position="5,0,0"');
+    // колёсные пары: по 2 оси на тележку, по 2 колеса на ось
+    expect((html.match(/cylindergeometry/g) ?? []).length).toBeGreaterThanOrEqual(8);
   });
 
   it("камера и OrbitControls настроены на модель", () => {
@@ -344,5 +347,96 @@ describe("WagonScene — доступность сцены", () => {
     const { container } = render(
       <WagonScene wagon={COVERED} plan={mkPlan(TWO)} highlightIndex={999} />);
     expect(container.querySelector('[role="status"]')!.textContent).toBe("");
+  });
+});
+
+describe("WagonScene: модели по типам вагона", () => {
+  const TANK: WagonInfo = {
+    wagon_id: "15-1755", name: "Цистерна модели 15-1755", type: "tank", tank: true,
+    inner: { length: 12020, width: 3000, height: 3000 },
+    payload_t: 60, height_roof_mm: 4650,
+  };
+  const HOPPER: WagonInfo = {
+    wagon_id: "19-752", name: "Хоппер модели 19-752", type: "hopper", hopper: true,
+    inner: { length: 10620, width: 2900, height: 2400 },
+    payload_t: 60,
+  };
+  const REEFER: WagonInfo = {
+    wagon_id: "11-1807-30", name: "Изотермический вагон-термос", type: "covered", insulated: true,
+    inner: { length: 13844, width: 2764, height: 2737 },
+    door: { width: 3794, height: 2343, position: "center_side" },
+    payload_t: 60,
+  };
+  const FITTING: WagonInfo = {
+    wagon_id: "13-9009", name: "Платформа фитинговая", type: "open", open_kind: "platform",
+    inner: { length: 13300, width: 2770 },
+    payload_t: 70, board_height_mm: 0,
+  };
+  const DOUBLE_DECK: WagonInfo = {
+    wagon_id: "13-479", name: "Платформа двухъярусная", type: "open", open_kind: "platform",
+    inner: { length: 16000, width: 2770 },
+    payload_t: 40,
+  };
+  const DUMPER: WagonInfo = {
+    wagon_id: "31-638", name: "Думпкар", type: "open", open_kind: "dumpcar",
+    inner: { length: 12000, width: 3000, height: 1500 },
+    wall_height_mm: 1500, payload_t: 60,
+  };
+
+  it("цистерна: котёл (цилиндр), без стен и двери, колпаки сверху", () => {
+    const { container } = render(<WagonScene wagon={TANK} plan={null} />);
+    const html = container.innerHTML;
+    expect(html).toContain("cylindergeometry");
+    expect(html).not.toContain('args="0.06,3,3"'); // стенок нет
+    expect(html).not.toContain("planegeometry");   // двери нет
+  });
+
+  it("хоппер: воронка (4-гранный конус) и разгрузочные люки", () => {
+    const { container } = render(<WagonScene wagon={HOPPER} plan={null} />);
+    const html = container.innerHTML;
+    expect(html).toContain(',0.5,1.08,4,1,true'); // усечённая пирамида (воронка)
+    expect(html).not.toContain("planegeometry");
+  });
+
+  it("хоппер-дозатор: дополнительно дозатор под кузовом", () => {
+    const dispenser: WagonInfo = { ...HOPPER, name: "Хоппер-дозатор балласта 55-76", wagon_id: "55-76" };
+    const { container } = render(<WagonScene wagon={dispenser} plan={null} />);
+    // дозатор — длинный короб под кузовом (0.55 длины)
+    expect(container.innerHTML).toContain('args="5.841,0.28,1.1"');
+  });
+
+  it("рефрижератор: как крытый + машинное отделение в торце", () => {
+    const { container } = render(<WagonScene wagon={REEFER} plan={null} />);
+    const html = container.innerHTML;
+    expect(html).toContain('args="1.6,1.97064'); // машинное отделение
+    expect(html).toContain("planegeometry");               // дверь на месте
+  });
+
+  it("фитинговая платформа: упоры, без бортов и стен", () => {
+    const { container } = render(<WagonScene wagon={FITTING} plan={null} />);
+    const html = container.innerHTML;
+    expect(html).not.toContain('args="0.06,0,2.77"'); // бортов нет
+    expect(html).toContain('args="0.14,0.22,0.14"');   // рога фитинговых упоров
+  });
+
+  it("двухъярусная платформа: два яруса балок и стойки", () => {
+    const { container } = render(<WagonScene wagon={DOUBLE_DECK} plan={null} />);
+    const html = container.innerHTML;
+    expect(html).toContain('args="16,0.14,0.14"'); // продольные балки ярусов
+    expect(html).toContain('args="0.14,2,0.14"');  // стойки
+  });
+
+  it("думпкар: стенки с наклоном (rotation) и верхний пояс", () => {
+    const { container } = render(<WagonScene wagon={DUMPER} plan={null} />);
+    const html = container.innerHTML;
+    expect(html).toContain('rotation="0.14,0,0"');
+    expect(html).toContain('args="12,0.12,0.1"'); // верхний пояс
+  });
+
+  it("автосцепка: хвостовик и голова на обоих торцах", () => {
+    const { container } = render(<WagonScene wagon={COVERED} plan={null} />);
+    const html = container.innerHTML;
+    expect(html).toContain('args="0.7,0.16,0.16"');
+    expect(html).toContain('args="0.32,0.3,0.26"');
   });
 });

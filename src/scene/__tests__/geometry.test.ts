@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   MM, DOOR_SIDE, wagonGeom, doorRectMm, bogieCentersMm, bogieRectMm,
   planToScene, itemBoxScene, isContainer, colorForType, sceneHint, planHint, sceneViewHint,
-  boxEdgePositions, cargoEdgesPositions,
+  boxEdgePositions, cargoEdgesPositions, wagonKind,
 } from "../geometry";
 import type { WagonInfo } from "../../api/types";
 import { WAGONS } from "../../api/client";
@@ -234,8 +234,9 @@ describe("подписи ограждений в шапках панелей (v7
   });
 
   it("цистерна и хоппер без двери — не «дверь 0×0»", () => {
+    expect(sceneHint(tank)).toBe("цистерна: котёл на раме, дверного проёма нет");
+    expect(sceneHint(hopper)).toBe("хоппер: кузов с воронками снизу, дверного проёма нет");
     for (const g of [tank, hopper]) {
-      expect(sceneHint(g)).toBe("в этом вагоне дверного проёма нет");
       expect(planHint(g)).not.toContain("0×0");
       expect(planHint(g)).toContain("дверного проёма нет");
     }
@@ -277,5 +278,56 @@ describe("рёбра мест плана одним массивом (произ
 
   it("пустой список мест — пустой массив", () => {
     expect(cargoEdgesPositions(g, [])).toHaveLength(0);
+  });
+});
+
+describe("wagonKind — выбор 3D-модели по типу вагона", () => {
+  const base = WAGONS["11-217"];
+  const kind = (over: Partial<WagonInfo>) => wagonKind({ ...base, ...over });
+
+  it("крытый → covered, изотермический/рефрижератор → reefer", () => {
+    expect(kind({ type: "covered" })).toBe("covered");
+    expect(kind({ type: "covered", insulated: true })).toBe("reefer");
+    expect(kind({ type: "covered", reefer: true })).toBe("reefer");
+  });
+
+  it("открытый ПС: платформа / полувагон / думпкар", () => {
+    expect(kind({ type: "open", open_kind: "platform" })).toBe("platform");
+    expect(kind({ type: "open", open_kind: "gondola" })).toBe("gondola");
+    expect(kind({ type: "open", open_kind: "dumpcar" })).toBe("dumpcar");
+    expect(kind({ type: "open" })).toBe("platform");
+  });
+
+  it("фитинговая платформа — по названию или номеру модели", () => {
+    expect(kind({ type: "open", open_kind: "platform", name: "Платформа фитинговая 13-4085" })).toBe("fitting-platform");
+    expect(kind({ type: "open", open_kind: "platform", wagon_id: "13-9009" })).toBe("fitting-platform");
+  });
+
+  it("двухъярусная платформа — по названию или номеру модели", () => {
+    expect(kind({ type: "open", open_kind: "platform", name: "Платформа двухъярусная для автомобилей" })).toBe("double-deck-platform");
+    expect(kind({ type: "open", open_kind: "platform", wagon_id: "13-479" })).toBe("double-deck-platform");
+  });
+
+  it("цистерна и хоппер — по type и флагам", () => {
+    expect(kind({ type: "tank" })).toBe("tank");
+    expect(kind({ type: "covered", tank: true })).toBe("tank");
+    expect(kind({ type: "hopper" })).toBe("hopper");
+    expect(kind({ type: "hopper", hopper: true })).toBe("hopper");
+  });
+
+  it("хоппер-дозатор — по слову в названии или номеру модели", () => {
+    expect(kind({ type: "hopper", name: "Хоппер-дозатор балласта 55-76" })).toBe("hopper-dispenser");
+    expect(kind({ type: "hopper", wagon_id: "55-76" })).toBe("hopper-dispenser");
+  });
+
+  it("неизвестный тип — generic", () => {
+    expect(kind({ type: "mystery" })).toBe("generic");
+    expect(kind({ type: undefined })).toBe("generic");
+  });
+
+  it("wagonGeom проставляет kind в геометрию", () => {
+    expect(wagonGeom(WAGONS["15-1755"]).kind).toBe("tank");
+    expect(wagonGeom(WAGONS["19-752"]).kind).toBe("hopper");
+    expect(wagonGeom(WAGONS["11-1807-30"]).kind).toBe("reefer");
   });
 });
